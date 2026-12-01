@@ -36,6 +36,8 @@ import java.util.OptionalDouble;
 import java.util.OptionalInt;
 
 public final class CobwebHitboxRenderer {
+    private static final double SCAN_RANGE = 32.0;
+    private static final double SCAN_RANGE_SQUARED = SCAN_RANGE * SCAN_RANGE;
     private static final ByteBufferBuilder ALLOCATOR = new ByteBufferBuilder(RenderType.SMALL_BUFFER_SIZE);
     private static final RenderPipeline THROUGH_WALLS = RenderPipelines.register(
             RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
@@ -49,26 +51,52 @@ public final class CobwebHitboxRenderer {
     private static final Matrix4f TEXTURE_MATRIX = new Matrix4f();
     private static MappableRingBuffer vertexBuffer;
 
+    // World-space boxes are rebuilt once per client tick, not once per rendered frame.
+    private static List<AABB> cachedOutsideParts = List.of();
+
     private CobwebHitboxRenderer() {}
+
+    public static void update(Minecraft client) {
+        ModConfig config = ModConfig.INSTANCE;
+        if (client.level == null || client.player == null || config.markPercent <= 0
+                || (!config.players && !config.mobs)) {
+            cachedOutsideParts = List.of();
+            return;
+        }
+
+        Vec3 playerPos = client.player.position();
+        AABB searchArea = new AABB(
+                playerPos.x - SCAN_RANGE, playerPos.y - SCAN_RANGE, playerPos.z - SCAN_RANGE,
+                playerPos.x + SCAN_RANGE, playerPos.y + SCAN_RANGE, playerPos.z + SCAN_RANGE
+        );
+
+        List<AABB> updatedParts = new ArrayList<>();
+        for (LivingEntity entity : client.level.getEntitiesOfClass(LivingEntity.class, searchArea, LivingEntity::isAlive)) {
+            if (entity == client.player || entity.isSpectator()) continue;
+            if (entity instanceof Player && !config.players) continue;
+            if (!(entity instanceof Player) && !config.mobs) continue;
+            if (entity.distanceToSqr(client.player) > SCAN_RANGE_SQUARED) continue;
+
+            updatedParts.addAll(findOutsideParts(client, entity.getBoundingBox()));
+        }
+
+        cachedOutsideParts = updatedParts.isEmpty() ? List.of() : List.copyOf(updatedParts);
+    }
 
     public static void render(WorldRenderContext context) {
         Minecraft client = Minecraft.getInstance();
         ModConfig config = ModConfig.INSTANCE;
-        if (client.level == null || client.player == null || config.markPercent <= 0) return;
+        List<AABB> parts = cachedOutsideParts;
+        if (client.level == null || client.player == null || config.markPercent <= 0 || parts.isEmpty()) return;
 
         Vec3 camera = context.worldState().cameraRenderState.pos;
-        AABB searchArea = new AABB(
-                camera.x - 64, camera.y - 64, camera.z - 64,
-                camera.x + 64, camera.y + 64, camera.z + 64
-        );
-
         PoseStack matrices = context.matrices();
         matrices.pushPose();
         matrices.translate(-camera.x, -camera.y, -camera.z);
         Matrix4fc positionMatrix = matrices.last().pose();
 
         RenderPipeline pipeline = config.throughWalls ? THROUGH_WALLS : RenderPipelines.DEBUG_FILLED_BOX;
-        BufferBuilder buffer = null;
+        BufferBuilder buffer = new BufferBuilder(ALLOCATOR, pipeline.getVertexFormatMode(), pipeline.getVertexFormat());
 
         float red = ((config.color >> 16) & 0xFF) / 255.0f;
         float green = ((config.color >> 8) & 0xFF) / 255.0f;
@@ -76,35 +104,24 @@ public final class CobwebHitboxRenderer {
         float alpha = config.alpha / 100.0f;
         double fillPart = config.markPercent / 100.0;
 
-        for (LivingEntity entity : client.level.getEntitiesOfClass(LivingEntity.class, searchArea, LivingEntity::isAlive)) {
-            if (entity == client.player || entity.isSpectator()) continue;
-            if (entity instanceof Player && !config.players) continue;
-            if (!(entity instanceof Player) && !config.mobs) continue;
+        for (AABB part : parts) {
+            double markedMaxY = part.minY + (part.maxY - part.minY) * fillPart;
+            if (markedMaxY - part.minY <= 0.0001) continue;
 
-            List<AABB> outsideParts = findOutsideParts(client, entity.getBoundingBox());
-            for (AABB part : outsideParts) {
-                double markedMaxY = part.minY + (part.maxY - part.minY) * fillPart;
-                if (markedMaxY - part.minY <= 0.0001) continue;
-
-                if (buffer == null) {
-                    buffer = new BufferBuilder(ALLOCATOR, pipeline.getVertexFormatMode(), pipeline.getVertexFormat());
-                }
-
-                renderFilledBox(
-                        positionMatrix, buffer,
-                        (float) part.minX, (float) part.minY, (float) part.minZ,
-                        (float) part.maxX, (float) markedMaxY, (float) part.maxZ,
-                        red, green, blue, alpha
-                );
-            }
+            renderFilledBox(
+                    positionMatrix, buffer,
+                    (float) part.minX, (float) part.minY, (float) part.minZ,
+                    (float) part.maxX, (float) markedMaxY, (float) part.maxZ,
+                    red, green, blue, alpha
+            );
         }
 
         matrices.popPose();
-        if (buffer != null) draw(client, pipeline, buffer);
+        draw(client, pipeline, buffer);
     }
 
     private static List<AABB> findOutsideParts(Minecraft client, AABB entityBox) {
-        List<AABB> outside = new ArrayList<>();
+        List<AABB> outside = new ArrayList<>(1);
         outside.add(entityBox);
 
         int minX = Mth.floor(entityBox.minX);
@@ -121,14 +138,13 @@ public final class CobwebHitboxRenderer {
                     position.set(x, y, z);
                     if (!client.level.getBlockState(position).is(Blocks.COBWEB)) continue;
 
-                    AABB cobwebCube = new AABB(x, y, z, x + 1.0, y + 1.0, z + 1.0);
-                    AABB cut = intersection(entityBox, cobwebCube);
+                    AABB cut = intersection(entityBox, new AABB(x, y, z, x + 1.0, y + 1.0, z + 1.0));
                     if (cut == null) continue;
 
-                    List<AABB> remaining = new ArrayList<>();
+                    List<AABB> remaining = new ArrayList<>(outside.size() * 3);
                     for (AABB piece : outside) remaining.addAll(subtract(piece, cut));
                     outside = remaining;
-                    if (outside.isEmpty()) return outside;
+                    if (outside.isEmpty()) return List.of();
                 }
             }
         }

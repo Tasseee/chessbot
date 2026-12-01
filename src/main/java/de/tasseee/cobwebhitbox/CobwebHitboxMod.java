@@ -29,6 +29,7 @@ public final class CobwebHitboxMod implements ClientModInitializer {
             while (openConfigKey.consumeClick()) {
                 if (client.screen == null) client.setScreen(new ConfigScreen(null));
             }
+            CobwebHitboxRenderer.update(client);
         });
 
         WorldRenderEvents.AFTER_ENTITIES.register(CobwebHitboxRenderer::render);
