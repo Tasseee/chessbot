@@ -5,11 +5,14 @@ plugins {
 version = "1.0.0"
 group = "de.tasseee"
 base { archivesName = "cobweb-hitbox" }
-repositories { mavenCentral() }
+repositories {
+    maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
+    mavenCentral()
+}
 dependencies {
     minecraft "com.mojang:minecraft:1.21.11"
     mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:0.18.1"
+    modImplementation "net.fabricmc.fabric-loader:0.18.1"
     modImplementation "net.fabricmc.fabric-api:fabric-api:0.141.4+1.21.11"
 }
 processResources {
