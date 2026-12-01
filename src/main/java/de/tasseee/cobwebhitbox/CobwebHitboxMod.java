@@ -21,7 +21,7 @@ public final class CobwebHitboxMod implements ClientModInitializer {
         openConfigKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.cobwebhitbox.open",
                 InputConstants.Type.KEYSYM,
-                GLFW.GLFW_KEY_RIGHT_SHIFT,
+                GLFW.GLFW_KEY_U,
                 KeyMapping.Category.MISC
         ));
 
