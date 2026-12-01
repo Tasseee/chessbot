@@ -1,0 +1,276 @@
+package de.tasseee.cobwebhitbox;
+
+import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.platform.DepthTestFunction;
+import com.mojang.blaze3d.systems.CommandEncoder;
+import com.mojang.blaze3d.systems.RenderPass;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MappableRingBuffer;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+import org.lwjgl.system.MemoryUtil;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+
+public final class CobwebHitboxRenderer {
+    private static final ByteBufferBuilder ALLOCATOR = new ByteBufferBuilder(RenderType.SMALL_BUFFER_SIZE);
+    private static final RenderPipeline THROUGH_WALLS = RenderPipelines.register(
+            RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
+                    .withLocation(Identifier.fromNamespaceAndPath(CobwebHitboxMod.MOD_ID, "pipeline/filled_through_walls"))
+                    .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+                    .build()
+    );
+
+    private static final Vector4f COLOR_MODULATOR = new Vector4f(1f, 1f, 1f, 1f);
+    private static final Vector3f MODEL_OFFSET = new Vector3f();
+    private static final Matrix4f TEXTURE_MATRIX = new Matrix4f();
+    private static MappableRingBuffer vertexBuffer;
+
+    private CobwebHitboxRenderer() {}
+
+    public static void render(WorldRenderContext context) {
+        Minecraft client = Minecraft.getInstance();
+        ModConfig config = ModConfig.INSTANCE;
+        if (client.level == null || client.player == null || config.markPercent <= 0) return;
+
+        Vec3 camera = context.worldState().cameraRenderState.pos;
+        AABB searchArea = new AABB(
+                camera.x - 64, camera.y - 64, camera.z - 64,
+                camera.x + 64, camera.y + 64, camera.z + 64
+        );
+
+        PoseStack matrices = context.matrices();
+        matrices.pushPose();
+        matrices.translate(-camera.x, -camera.y, -camera.z);
+        Matrix4fc positionMatrix = matrices.last().pose();
+
+        RenderPipeline pipeline = config.throughWalls ? THROUGH_WALLS : RenderPipelines.DEBUG_FILLED_BOX;
+        BufferBuilder buffer = null;
+
+        float red = ((config.color >> 16) & 0xFF) / 255.0f;
+        float green = ((config.color >> 8) & 0xFF) / 255.0f;
+        float blue = (config.color & 0xFF) / 255.0f;
+        float alpha = config.alpha / 100.0f;
+        double fillPart = config.markPercent / 100.0;
+
+        for (LivingEntity entity : client.level.getEntitiesOfClass(LivingEntity.class, searchArea, LivingEntity::isAlive)) {
+            if (entity == client.player || entity.isSpectator()) continue;
+            if (entity instanceof Player && !config.players) continue;
+            if (!(entity instanceof Player) && !config.mobs) continue;
+
+            List<AABB> outsideParts = findOutsideParts(client, entity.getBoundingBox());
+            for (AABB part : outsideParts) {
+                double markedMaxY = part.minY + (part.maxY - part.minY) * fillPart;
+                if (markedMaxY - part.minY <= 0.0001) continue;
+
+                if (buffer == null) {
+                    buffer = new BufferBuilder(ALLOCATOR, pipeline.getVertexFormatMode(), pipeline.getVertexFormat());
+                }
+
+                renderFilledBox(
+                        positionMatrix, buffer,
+                        (float) part.minX, (float) part.minY, (float) part.minZ,
+                        (float) part.maxX, (float) markedMaxY, (float) part.maxZ,
+                        red, green, blue, alpha
+                );
+            }
+        }
+
+        matrices.popPose();
+        if (buffer != null) draw(client, pipeline, buffer);
+    }
+
+    private static List<AABB> findOutsideParts(Minecraft client, AABB entityBox) {
+        List<AABB> outside = new ArrayList<>();
+        outside.add(entityBox);
+
+        int minX = Mth.floor(entityBox.minX);
+        int minY = Mth.floor(entityBox.minY);
+        int minZ = Mth.floor(entityBox.minZ);
+        int maxX = Mth.floor(Math.nextDown(entityBox.maxX));
+        int maxY = Mth.floor(Math.nextDown(entityBox.maxY));
+        int maxZ = Mth.floor(Math.nextDown(entityBox.maxZ));
+
+        BlockPos.MutableBlockPos position = new BlockPos.MutableBlockPos();
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    position.set(x, y, z);
+                    if (!client.level.getBlockState(position).is(Blocks.COBWEB)) continue;
+
+                    AABB cobwebCube = new AABB(x, y, z, x + 1.0, y + 1.0, z + 1.0);
+                    AABB cut = intersection(entityBox, cobwebCube);
+                    if (cut == null) continue;
+
+                    List<AABB> remaining = new ArrayList<>();
+                    for (AABB piece : outside) remaining.addAll(subtract(piece, cut));
+                    outside = remaining;
+                    if (outside.isEmpty()) return outside;
+                }
+            }
+        }
+        return outside;
+    }
+
+    private static AABB intersection(AABB a, AABB b) {
+        double minX = Math.max(a.minX, b.minX);
+        double minY = Math.max(a.minY, b.minY);
+        double minZ = Math.max(a.minZ, b.minZ);
+        double maxX = Math.min(a.maxX, b.maxX);
+        double maxY = Math.min(a.maxY, b.maxY);
+        double maxZ = Math.min(a.maxZ, b.maxZ);
+        if (maxX <= minX || maxY <= minY || maxZ <= minZ) return null;
+        return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    private static List<AABB> subtract(AABB source, AABB cut) {
+        AABB overlap = intersection(source, cut);
+        if (overlap == null) return List.of(source);
+
+        List<AABB> result = new ArrayList<>(6);
+        addBox(result, source.minX, source.minY, source.minZ, overlap.minX, source.maxY, source.maxZ);
+        addBox(result, overlap.maxX, source.minY, source.minZ, source.maxX, source.maxY, source.maxZ);
+        addBox(result, overlap.minX, source.minY, source.minZ, overlap.maxX, overlap.minY, source.maxZ);
+        addBox(result, overlap.minX, overlap.maxY, source.minZ, overlap.maxX, source.maxY, source.maxZ);
+        addBox(result, overlap.minX, overlap.minY, source.minZ, overlap.maxX, overlap.maxY, overlap.minZ);
+        addBox(result, overlap.minX, overlap.minY, overlap.maxZ, overlap.maxX, overlap.maxY, source.maxZ);
+        return result;
+    }
+
+    private static void addBox(List<AABB> boxes, double minX, double minY, double minZ,
+                               double maxX, double maxY, double maxZ) {
+        if (maxX - minX > 0.0001 && maxY - minY > 0.0001 && maxZ - minZ > 0.0001) {
+            boxes.add(new AABB(minX, minY, minZ, maxX, maxY, maxZ));
+        }
+    }
+
+    private static void renderFilledBox(Matrix4fc matrix, BufferBuilder buffer,
+                                        float minX, float minY, float minZ,
+                                        float maxX, float maxY, float maxZ,
+                                        float red, float green, float blue, float alpha) {
+        // Front face
+        vertex(buffer, matrix, minX, minY, maxZ, red, green, blue, alpha);
+        vertex(buffer, matrix, maxX, minY, maxZ, red, green, blue, alpha);
+        vertex(buffer, matrix, maxX, maxY, maxZ, red, green, blue, alpha);
+        vertex(buffer, matrix, minX, maxY, maxZ, red, green, blue, alpha);
+        // Back face
+        vertex(buffer, matrix, maxX, minY, minZ, red, green, blue, alpha);
+        vertex(buffer, matrix, minX, minY, minZ, red, green, blue, alpha);
+        vertex(buffer, matrix, minX, maxY, minZ, red, green, blue, alpha);
+        vertex(buffer, matrix, maxX, maxY, minZ, red, green, blue, alpha);
+        // Left face
+        vertex(buffer, matrix, minX, minY, minZ, red, green, blue, alpha);
+        vertex(buffer, matrix, minX, minY, maxZ, red, green, blue, alpha);
+        vertex(buffer, matrix, minX, maxY, maxZ, red, green, blue, alpha);
+        vertex(buffer, matrix, minX, maxY, minZ, red, green, blue, alpha);
+        // Right face
+        vertex(buffer, matrix, maxX, minY, maxZ, red, green, blue, alpha);
+        vertex(buffer, matrix, maxX, minY, minZ, red, green, blue, alpha);
+        vertex(buffer, matrix, maxX, maxY, minZ, red, green, blue, alpha);
+        vertex(buffer, matrix, maxX, maxY, maxZ, red, green, blue, alpha);
+        // Top face
+        vertex(buffer, matrix, minX, maxY, maxZ, red, green, blue, alpha);
+        vertex(buffer, matrix, maxX, maxY, maxZ, red, green, blue, alpha);
+        vertex(buffer, matrix, maxX, maxY, minZ, red, green, blue, alpha);
+        vertex(buffer, matrix, minX, maxY, minZ, red, green, blue, alpha);
+        // Bottom face
+        vertex(buffer, matrix, minX, minY, minZ, red, green, blue, alpha);
+        vertex(buffer, matrix, maxX, minY, minZ, red, green, blue, alpha);
+        vertex(buffer, matrix, maxX, minY, maxZ, red, green, blue, alpha);
+        vertex(buffer, matrix, minX, minY, maxZ, red, green, blue, alpha);
+    }
+
+    private static void vertex(BufferBuilder buffer, Matrix4fc matrix,
+                               float x, float y, float z,
+                               float red, float green, float blue, float alpha) {
+        buffer.addVertex(matrix, x, y, z).setColor(red, green, blue, alpha);
+    }
+
+    private static void draw(Minecraft client, RenderPipeline pipeline, BufferBuilder builder) {
+        MeshData builtBuffer = builder.buildOrThrow();
+        MeshData.DrawState drawParameters = builtBuffer.drawState();
+        VertexFormat format = drawParameters.format();
+        GpuBuffer vertices = upload(drawParameters, format, builtBuffer);
+        drawToScreen(client, pipeline, builtBuffer, drawParameters, vertices, format);
+        vertexBuffer.rotate();
+    }
+
+    private static GpuBuffer upload(MeshData.DrawState drawParameters, VertexFormat format, MeshData builtBuffer) {
+        int vertexBufferSize = drawParameters.vertexCount() * format.getVertexSize();
+
+        if (vertexBuffer == null || vertexBuffer.size() < vertexBufferSize) {
+            if (vertexBuffer != null) vertexBuffer.close();
+            vertexBuffer = new MappableRingBuffer(
+                    () -> CobwebHitboxMod.MOD_ID + " hitbox vertex buffer",
+                    GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_MAP_WRITE,
+                    vertexBufferSize
+            );
+        }
+
+        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+        try (GpuBuffer.MappedView mapped = encoder.mapBuffer(
+                vertexBuffer.currentBuffer().slice(0, builtBuffer.vertexBuffer().remaining()), false, true)) {
+            MemoryUtil.memCopy(builtBuffer.vertexBuffer(), mapped.data());
+        }
+        return vertexBuffer.currentBuffer();
+    }
+
+    private static void drawToScreen(Minecraft client, RenderPipeline pipeline, MeshData builtBuffer,
+                                     MeshData.DrawState drawParameters, GpuBuffer vertices, VertexFormat format) {
+        GpuBuffer indices;
+        VertexFormat.IndexType indexType;
+
+        if (pipeline.getVertexFormatMode() == VertexFormat.Mode.QUADS) {
+            builtBuffer.sortQuads(ALLOCATOR, RenderSystem.getProjectionType().vertexSorting());
+            indices = pipeline.getVertexFormat().uploadImmediateIndexBuffer(builtBuffer.indexBuffer());
+            indexType = builtBuffer.drawState().indexType();
+        } else {
+            RenderSystem.AutoStorageIndexBuffer shapeBuffer = RenderSystem.getSequentialBuffer(pipeline.getVertexFormatMode());
+            indices = shapeBuffer.getBuffer(drawParameters.indexCount());
+            indexType = shapeBuffer.type();
+        }
+
+        var transforms = RenderSystem.getDynamicUniforms()
+                .writeTransform(RenderSystem.getModelViewMatrix(), COLOR_MODULATOR, MODEL_OFFSET, TEXTURE_MATRIX);
+
+        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                () -> CobwebHitboxMod.MOD_ID + " hitbox overlay",
+                client.getMainRenderTarget().getColorTextureView(),
+                OptionalInt.empty(),
+                client.getMainRenderTarget().getDepthTextureView(),
+                OptionalDouble.empty()
+        )) {
+            pass.setPipeline(pipeline);
+            RenderSystem.bindDefaultUniforms(pass);
+            pass.setUniform("DynamicTransforms", transforms);
+            pass.setVertexBuffer(0, vertices);
+            pass.setIndexBuffer(indices, indexType);
+            pass.drawIndexed(0, 0, drawParameters.indexCount(), 1);
+        }
+
+        builtBuffer.close();
+    }
+}

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "cobwebhitbox",
+  "version": "${version}",
+  "name": "Cobweb Hitbox",
+  "description": "Highlights the part of a living entity hitbox that is outside cobweb blocks.",
+  "authors": ["Tasseee"],
+  "contact": {
+    "sources": "https://github.com/Tasseee/chessbot/tree/cobweb-hitbox-mod"
+  },
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["de.tasseee.cobwebhitbox.CobwebHitboxMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": ">=0.141.4"
+  }
+}

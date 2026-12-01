@@ -1,0 +1,76 @@
+package de.tasseee.cobwebhitbox;
+
+import net.fabricmc.loader.api.FabricLoader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.Properties;
+
+public final class ModConfig {
+    public static final ModConfig INSTANCE = new ModConfig();
+    public int markPercent = 100;
+    public int alpha = 88;
+    public int color = 0xFF3B6B;
+    public boolean players = true;
+    public boolean mobs = false;
+    public boolean throughWalls = false;
+
+    private ModConfig() {}
+
+    private static Path file() {
+        return FabricLoader.getInstance().getConfigDir().resolve("cobweb-hitbox.properties");
+    }
+
+    public static void load() {
+        Path path = file();
+        if (!Files.exists(path)) return;
+        Properties properties = new Properties();
+        try (InputStream input = Files.newInputStream(path)) {
+            properties.load(input);
+            INSTANCE.markPercent = clamp(parseInt(properties.getProperty("markPercent"), INSTANCE.markPercent), 0, 100);
+            INSTANCE.alpha = clamp(parseInt(properties.getProperty("alpha"), INSTANCE.alpha), 5, 100);
+            INSTANCE.color = parseHex(properties.getProperty("color"), INSTANCE.color);
+            INSTANCE.players = Boolean.parseBoolean(properties.getProperty("players", Boolean.toString(INSTANCE.players)));
+            INSTANCE.mobs = Boolean.parseBoolean(properties.getProperty("mobs", Boolean.toString(INSTANCE.mobs)));
+            INSTANCE.throughWalls = Boolean.parseBoolean(properties.getProperty("throughWalls", Boolean.toString(INSTANCE.throughWalls)));
+        } catch (IOException exception) {
+            CobwebHitboxMod.LOGGER.error("Could not load Cobweb Hitbox config", exception);
+        }
+    }
+
+    public static void save() {
+        Properties properties = new Properties();
+        properties.setProperty("markPercent", Integer.toString(INSTANCE.markPercent));
+        properties.setProperty("alpha", Integer.toString(INSTANCE.alpha));
+        properties.setProperty("color", String.format(Locale.ROOT, "%06X", INSTANCE.color & 0xFFFFFF));
+        properties.setProperty("players", Boolean.toString(INSTANCE.players));
+        properties.setProperty("mobs", Boolean.toString(INSTANCE.mobs));
+        properties.setProperty("throughWalls", Boolean.toString(INSTANCE.throughWalls));
+        try {
+            Files.createDirectories(file().getParent());
+            try (OutputStream output = Files.newOutputStream(file())) {
+                properties.store(output, "Cobweb Hitbox settings");
+            }
+        } catch (IOException exception) {
+            CobwebHitboxMod.LOGGER.error("Could not save Cobweb Hitbox config", exception);
+        }
+    }
+
+    private static int parseInt(String value, int fallback) {
+        try { return Integer.parseInt(value); }
+        catch (RuntimeException ignored) { return fallback; }
+    }
+
+    private static int parseHex(String value, int fallback) {
+        if (value == null) return fallback;
+        try { return Integer.parseInt(value.replace("#", "").trim(), 16) & 0xFFFFFF; }
+        catch (RuntimeException ignored) { return fallback; }
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+}

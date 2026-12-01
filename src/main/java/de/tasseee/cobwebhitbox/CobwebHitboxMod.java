@@ -1,0 +1,37 @@
+package de.tasseee.cobwebhitbox;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+import net.minecraft.client.KeyMapping;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public final class CobwebHitboxMod implements ClientModInitializer {
+    public static final String MOD_ID = "cobwebhitbox";
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+    private static KeyMapping openConfigKey;
+
+    @Override
+    public void onInitializeClient() {
+        ModConfig.load();
+        openConfigKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.cobwebhitbox.open",
+                InputConstants.Type.KEYSYM,
+                GLFW.GLFW_KEY_RIGHT_SHIFT,
+                KeyMapping.Category.MISC
+        ));
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (openConfigKey.consumeClick()) {
+                if (client.screen == null) client.setScreen(new ConfigScreen(null));
+            }
+        });
+
+        WorldRenderEvents.AFTER_ENTITIES.register(CobwebHitboxRenderer::render);
+        LOGGER.info("Cobweb Hitbox initialized");
+    }
+}
