@@ -6,12 +6,14 @@ When another living entity intersects a cobweb block, the mod computes the entit
 
 ## Controls
 
-- Press Right Shift to open the settings screen.
+- Press U to open the settings screen.
 - Markierungsanteil: vertical filled amount of each outside hitbox piece (0–100%).
 - Deckkraft: overlay opacity.
-- HEX-Farbe: custom RGB color in RRGGBB format.
+- Color presets: Pink, Blau, Grün, Lila, Gold; a custom HEX field is also available.
 - Spieler / Mobs: choose which living entities are shown.
 - Durch Wände: optionally draw the overlay without depth testing.
+
+The entity and cobweb scan is calculated once per client tick and cached for rendering. The search radius is limited to 32 blocks around the player to reduce per-frame work.
 
 Settings are stored in the Minecraft config directory as cobweb-hitbox.properties.
 
