@@ -13,11 +13,9 @@ import java.util.function.IntConsumer;
 
 public final class ConfigScreen extends Screen {
     private static final int PANEL_WIDTH = 380;
-    private static final int PANEL_HEIGHT = 480;
-
+    private static final int PANEL_HEIGHT = 552;
     private static final String[] HITBOX_PRESET_NAMES = {"Rot", "Blau", "Grün", "Lila", "Gold"};
     private static final int[] HITBOX_PRESET_COLORS = {0xFF4040, 0x35B8FF, 0x45D483, 0xA56BFF, 0xFFB32C};
-
     private static final String[] COBWEB_PRESET_NAMES = {"Blau", "Cyan", "Lila", "Rot", "Gold"};
     private static final int[] COBWEB_PRESET_COLORS = {0x389BFF, 0x25E6D3, 0xB46BFF, 0xFF4F69, 0xFFC247};
 
@@ -30,6 +28,8 @@ public final class ConfigScreen extends Screen {
     private Button mobsButton;
     private Button wallsButton;
     private Button shieldButton;
+    private Button hudButton;
+    private Button fovButton;
 
     public ConfigScreen(Screen parent) {
         super(Component.literal("Cobweb Hitbox"));
@@ -51,15 +51,25 @@ public final class ConfigScreen extends Screen {
         int top = top();
 
         addRenderableWidget(new RangeSlider(
-                left + 20, top + 75, 340, 20, config.scanRange,
-                value -> config.scanRange = value
+                left + 20, top + 75, 340, 20, config.scanRange, 16, 64,
+                "Reichweite", value -> config.scanRange = value
         ));
+        addRenderableWidget(new RangeSlider(
+                left + 20, top + 116, 340, 20, config.extendedFov, 110, 170,
+                "FOV", value -> config.extendedFov = value
+        ));
+
+        fovButton = addRenderableWidget(Button.builder(Component.empty(), button -> {
+            config.extendedFovEnabled = !config.extendedFovEnabled;
+            refreshToggleButtons();
+        }).bounds(left + 20, top + 141, 340, 20).build());
+
         addRenderableWidget(new ConfigSlider(
-                left + 20, top + 117, 340, 20, "Markierungsanteil", config.markPercent,
+                left + 20, top + 181, 340, 20, "Markierungsanteil", config.markPercent,
                 value -> config.markPercent = value
         ));
         addRenderableWidget(new ConfigSlider(
-                left + 20, top + 142, 340, 20, "Deckkraft", config.alpha,
+                left + 20, top + 206, 340, 20, "Deckkraft", config.alpha,
                 value -> config.alpha = value
         ));
 
@@ -71,16 +81,15 @@ public final class ConfigScreen extends Screen {
                 hitboxHexField.setValue(String.format("%06X", color));
                 updatePresetLabels();
                 ModConfig.save();
-            }).bounds(left + 20 + i * 66, top + 185, 60, 20).build();
+            }).bounds(left + 20 + i * 66, top + 246, 60, 20).build();
             hitboxPresetButtons.add(addRenderableWidget(button));
         }
 
-        hitboxHexField = new EditBox(this.font, left + 20, top + 220, 100, 20, Component.literal("Hitbox HEX"));
+        hitboxHexField = new EditBox(this.font, left + 20, top + 285, 100, 20, Component.literal("Hitbox HEX"));
         hitboxHexField.setMaxLength(6);
         hitboxHexField.setFilter(value -> value.matches("[0-9a-fA-F]{0,6}"));
         hitboxHexField.setValue(String.format("%06X", config.color & 0xFFFFFF));
         addRenderableWidget(hitboxHexField);
-
         addRenderableWidget(Button.builder(Component.literal("Übernehmen"), button -> {
             try {
                 config.color = Integer.parseInt(hitboxHexField.getValue(), 16) & 0xFFFFFF;
@@ -89,7 +98,7 @@ public final class ConfigScreen extends Screen {
             } catch (NumberFormatException ignored) {
                 hitboxHexField.setValue(String.format("%06X", config.color & 0xFFFFFF));
             }
-        }).bounds(left + 128, top + 220, 232, 20).build());
+        }).bounds(left + 128, top + 285, 232, 20).build());
 
         cobwebPresetButtons.clear();
         for (int i = 0; i < COBWEB_PRESET_NAMES.length; i++) {
@@ -98,16 +107,15 @@ public final class ConfigScreen extends Screen {
                 applyCobwebColor(color);
                 cobwebHexField.setValue(String.format("%06X", color));
                 updatePresetLabels();
-            }).bounds(left + 20 + i * 66, top + 267, 60, 20).build();
+            }).bounds(left + 20 + i * 66, top + 329, 60, 20).build();
             cobwebPresetButtons.add(addRenderableWidget(button));
         }
 
-        cobwebHexField = new EditBox(this.font, left + 20, top + 302, 100, 20, Component.literal("Cobweb HEX"));
+        cobwebHexField = new EditBox(this.font, left + 20, top + 368, 100, 20, Component.literal("Cobweb HEX"));
         cobwebHexField.setMaxLength(6);
         cobwebHexField.setFilter(value -> value.matches("[0-9a-fA-F]{0,6}"));
         cobwebHexField.setValue(String.format("%06X", config.cobwebColor & 0xFFFFFF));
         addRenderableWidget(cobwebHexField);
-
         addRenderableWidget(Button.builder(Component.literal("Cobweb-Farbe übernehmen"), button -> {
             try {
                 applyCobwebColor(Integer.parseInt(cobwebHexField.getValue(), 16) & 0xFFFFFF);
@@ -115,30 +123,31 @@ public final class ConfigScreen extends Screen {
             } catch (NumberFormatException ignored) {
                 cobwebHexField.setValue(String.format("%06X", config.cobwebColor & 0xFFFFFF));
             }
-        }).bounds(left + 128, top + 302, 232, 20).build());
+        }).bounds(left + 128, top + 368, 232, 20).build());
 
         playersButton = addRenderableWidget(Button.builder(Component.empty(), button -> {
             config.players = !config.players;
             refreshToggleButtons();
-        }).bounds(left + 20, top + 341, 166, 20).build());
-
+        }).bounds(left + 20, top + 412, 166, 20).build());
         mobsButton = addRenderableWidget(Button.builder(Component.empty(), button -> {
             config.mobs = !config.mobs;
             refreshToggleButtons();
-        }).bounds(left + 194, top + 341, 166, 20).build());
-
+        }).bounds(left + 194, top + 412, 166, 20).build());
         wallsButton = addRenderableWidget(Button.builder(Component.empty(), button -> {
             config.throughWalls = !config.throughWalls;
             refreshToggleButtons();
-        }).bounds(left + 20, top + 367, 340, 20).build());
-
+        }).bounds(left + 20, top + 438, 340, 20).build());
         shieldButton = addRenderableWidget(Button.builder(Component.empty(), button -> {
             config.showShieldIndicator = !config.showShieldIndicator;
             refreshToggleButtons();
-        }).bounds(left + 20, top + 406, 340, 20).build());
+        }).bounds(left + 20, top + 466, 340, 20).build());
+        hudButton = addRenderableWidget(Button.builder(Component.empty(), button -> {
+            config.showHud = !config.showHud;
+            refreshToggleButtons();
+        }).bounds(left + 20, top + 492, 340, 20).build());
 
         addRenderableWidget(Button.builder(Component.literal("Speichern & schließen"), button -> onClose())
-                .bounds(left + 100, top + 448, 180, 22).build());
+                .bounds(left + 100, top + 522, 180, 22).build());
 
         refreshToggleButtons();
         updatePresetLabels();
@@ -170,6 +179,8 @@ public final class ConfigScreen extends Screen {
         mobsButton.setMessage(Component.literal("Mobs: " + (config.mobs ? "AN" : "AUS")));
         wallsButton.setMessage(Component.literal("Durch Wände: " + (config.throughWalls ? "AN" : "AUS")));
         shieldButton.setMessage(Component.literal("Schild-Anzeige: " + (config.showShieldIndicator ? "AN" : "AUS")));
+        hudButton.setMessage(Component.literal("Animiertes HUD: " + (config.showHud ? "AN" : "AUS")));
+        fovButton.setMessage(Component.literal("FOV über Vanilla-Limit: " + (config.extendedFovEnabled ? "AN" : "AUS")));
         ModConfig.save();
     }
 
@@ -186,21 +197,21 @@ public final class ConfigScreen extends Screen {
         graphics.fill(left + 20, top + 51, left + PANEL_WIDTH - 20, top + 52, 0xFF39465C);
 
         graphics.drawString(this.font, "ERKENNUNGSREICHWEITE", left + 20, top + 59, 0xFF72C8FF);
-        graphics.drawString(this.font, "HITBOX-MARKIERUNG", left + 20, top + 101, 0xFF72C8FF);
-        graphics.drawString(this.font, "HITBOX-FARBE", left + 20, top + 170, 0xFF72C8FF);
-        graphics.drawString(this.font, "HEX (#RRGGBB)", left + 20, top + 207, 0xFFD8E1F0);
-        graphics.drawString(this.font, "COBWEB-FARBE · WELT + INVENTAR", left + 20, top + 252, 0xFF72C8FF);
-        graphics.drawString(this.font, "HEX (#RRGGBB)", left + 20, top + 289, 0xFFD8E1F0);
-        graphics.drawString(this.font, "ZIELGRUPPE", left + 20, top + 328, 0xFF72C8FF);
-        graphics.drawString(this.font, "SCHILD-STATUS", left + 20, top + 393, 0xFF53E5F5);
+        graphics.drawString(this.font, "ERWEITERTER FOV", left + 20, top + 100, 0xFF72C8FF);
+        graphics.drawString(this.font, "HITBOX-MARKIERUNG", left + 20, top + 165, 0xFF72C8FF);
+        graphics.drawString(this.font, "HITBOX-FARBE", left + 20, top + 230, 0xFF72C8FF);
+        graphics.drawString(this.font, "HEX (#RRGGBB)", left + 20, top + 270, 0xFFD8E1F0);
+        graphics.drawString(this.font, "COBWEB-FARBE · WELT + INVENTAR", left + 20, top + 312, 0xFF72C8FF);
+        graphics.drawString(this.font, "HEX (#RRGGBB)", left + 20, top + 353, 0xFFD8E1F0);
+        graphics.drawString(this.font, "ZIELGRUPPE", left + 20, top + 396, 0xFF72C8FF);
+        graphics.drawString(this.font, "EXTRAS", left + 20, top + 452, 0xFF53E5F5);
 
         int hitboxColor = ModConfig.INSTANCE.color & 0xFFFFFF;
-        graphics.fill(left + 314, top + 168, left + 359, top + 181, 0xFF000000);
-        graphics.fill(left + 315, top + 169, left + 358, top + 180, 0xFF000000 | hitboxColor);
-
+        graphics.fill(left + 314, top + 244, left + 359, top + 257, 0xFF000000);
+        graphics.fill(left + 315, top + 245, left + 358, top + 256, 0xFF000000 | hitboxColor);
         int cobwebColor = ModConfig.INSTANCE.cobwebColor & 0xFFFFFF;
-        graphics.fill(left + 314, top + 250, left + 359, top + 263, 0xFF000000);
-        graphics.fill(left + 315, top + 251, left + 358, top + 262, 0xFF000000 | cobwebColor);
+        graphics.fill(left + 314, top + 327, left + 359, top + 340, 0xFF000000);
+        graphics.fill(left + 315, top + 328, left + 358, top + 339, 0xFF000000 | cobwebColor);
 
         super.render(graphics, mouseX, mouseY, delta);
     }
@@ -235,21 +246,30 @@ public final class ConfigScreen extends Screen {
 
     private static final class RangeSlider extends AbstractSliderButton {
         private final IntConsumer setter;
+        private final int minimum;
+        private final int maximum;
+        private final String label;
 
-        private RangeSlider(int x, int y, int width, int height, int initialValue, IntConsumer setter) {
+        private RangeSlider(int x, int y, int width, int height, int initialValue,
+                            int minimum, int maximum, String label, IntConsumer setter) {
             super(x, y, width, height, Component.empty(),
-                    (Math.max(16, Math.min(64, initialValue)) - 16) / 48.0);
+                    (Math.max(minimum, Math.min(maximum, initialValue)) - minimum) / (double) (maximum - minimum));
             this.setter = setter;
+            this.minimum = minimum;
+            this.maximum = maximum;
+            this.label = label;
             updateMessage();
         }
 
         private int currentValue() {
-            return Math.max(16, Math.min(64, (int) Math.round(16 + this.value * 48)));
+            return Math.max(minimum, Math.min(maximum,
+                    (int) Math.round(minimum + this.value * (maximum - minimum))));
         }
 
         @Override
         protected void updateMessage() {
-            setMessage(Component.literal("Reichweite: " + currentValue() + " Blöcke"));
+            String suffix = "FOV".equals(label) ? "°" : " Blöcke";
+            setMessage(Component.literal(label + ": " + currentValue() + suffix));
         }
 
         @Override

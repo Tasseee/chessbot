@@ -3,7 +3,7 @@
   "id": "cobwebhitbox",
   "version": "${version}",
   "name": "Cobweb Hitbox",
-  "description": "Highlights outside hitbox sections, tints cobwebs, and indicates active shield blocking.",
+  "description": "Cobweb hitbox overlays, custom cobweb tints, animated status HUD and extended FOV.",
   "authors": ["Tasseee"],
   "contact": {
     "sources": "https://github.com/Tasseee/chessbot/tree/cobweb-hitbox-mod"
@@ -11,6 +11,7 @@
   "license": "MIT",
   "environment": "client",
   "accessWidener": "cobwebhitbox.accesswidener",
+  "mixins": ["cobwebhitbox.mixins.json"],
   "entrypoints": {
     "client": ["de.tasseee.cobwebhitbox.CobwebHitboxMod"]
   },

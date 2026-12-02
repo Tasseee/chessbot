@@ -2,11 +2,14 @@ plugins {
     id "net.fabricmc.fabric-loom-remap" version "1.14.10"
     id "maven-publish"
 }
-version = "1.3.0"
+version = "1.4.0"
 group = "de.tasseee"
 base { archivesName = "cobweb-hitbox" }
 loom {
     accessWidenerPath = file("src/main/resources/cobwebhitbox.accesswidener")
+    mixin {
+        defaultRefmapName = "cobwebhitbox.refmap.json"
+    }
 }
 repositories {
     maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
