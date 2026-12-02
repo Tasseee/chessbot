@@ -15,6 +15,7 @@ public final class ModConfig {
     public int alpha = 88;
     public int color = 0xFF3B6B;
     public int cobwebColor = 0x389BFF;
+    public int scanRange = 48;
     public boolean players = true;
     public boolean mobs = false;
     public boolean throughWalls = false;
@@ -36,6 +37,7 @@ public final class ModConfig {
             INSTANCE.alpha = clamp(parseInt(properties.getProperty("alpha"), INSTANCE.alpha), 5, 100);
             INSTANCE.color = parseHex(properties.getProperty("color"), INSTANCE.color);
             INSTANCE.cobwebColor = parseHex(properties.getProperty("cobwebColor"), INSTANCE.cobwebColor);
+            INSTANCE.scanRange = clamp(parseInt(properties.getProperty("scanRange"), INSTANCE.scanRange), 16, 64);
             INSTANCE.players = Boolean.parseBoolean(properties.getProperty("players", Boolean.toString(INSTANCE.players)));
             INSTANCE.mobs = Boolean.parseBoolean(properties.getProperty("mobs", Boolean.toString(INSTANCE.mobs)));
             INSTANCE.throughWalls = Boolean.parseBoolean(properties.getProperty("throughWalls", Boolean.toString(INSTANCE.throughWalls)));
@@ -51,6 +53,7 @@ public final class ModConfig {
         properties.setProperty("alpha", Integer.toString(INSTANCE.alpha));
         properties.setProperty("color", String.format(Locale.ROOT, "%06X", INSTANCE.color & 0xFFFFFF));
         properties.setProperty("cobwebColor", String.format(Locale.ROOT, "%06X", INSTANCE.cobwebColor & 0xFFFFFF));
+        properties.setProperty("scanRange", Integer.toString(INSTANCE.scanRange));
         properties.setProperty("players", Boolean.toString(INSTANCE.players));
         properties.setProperty("mobs", Boolean.toString(INSTANCE.mobs));
         properties.setProperty("throughWalls", Boolean.toString(INSTANCE.throughWalls));

@@ -59,37 +59,100 @@ public final class CobwebHitboxRenderer {
 
     private record OverlayBox(AABB bounds, boolean shieldIndicator) {}
 
+    private static net.minecraft.world.level.Level cachedLevel;
+    private static List<LivingEntity> cachedTargets = List.of();
+    private static List<OverlayBox> cachedHitboxBoxes = List.of();
+    private static long lastScannedGameTime = Long.MIN_VALUE;
+    private static int lastScanRange = -1;
+    private static int lastMarkPercent = -1;
+    private static boolean lastPlayers;
+    private static boolean lastMobs;
+
     public static void update(Minecraft client) {
         ModConfig config = ModConfig.INSTANCE;
-        if (client.level == null || client.player == null
-                || (!config.players && !config.mobs)
-                || (config.markPercent <= 0 && !config.showShieldIndicator)) {
+        if (client.level == null || client.player == null) {
+            cachedLevel = null;
+            cachedTargets = List.of();
+            cachedHitboxBoxes = List.of();
             cachedOverlayBoxes = List.of();
+            lastScannedGameTime = Long.MIN_VALUE;
             return;
         }
 
-        Vec3 playerPos = client.player.position();
-        AABB searchArea = new AABB(
-                playerPos.x - SCAN_RANGE, playerPos.y - SCAN_RANGE, playerPos.z - SCAN_RANGE,
-                playerPos.x + SCAN_RANGE, playerPos.y + SCAN_RANGE, playerPos.z + SCAN_RANGE
-        );
+        if ((!config.players && !config.mobs)
+                || (config.markPercent <= 0 && !config.showShieldIndicator)) {
+            cachedLevel = client.level;
+            cachedTargets = List.of();
+            cachedHitboxBoxes = List.of();
+            cachedOverlayBoxes = List.of();
+            lastScannedGameTime = client.level.getGameTime();
+            lastScanRange = config.scanRange;
+            lastMarkPercent = config.markPercent;
+            lastPlayers = config.players;
+            lastMobs = config.mobs;
+            return;
+        }
 
-        List<OverlayBox> updatedBoxes = new ArrayList<>();
-        for (LivingEntity entity : client.level.getEntitiesOfClass(LivingEntity.class, searchArea, LivingEntity::isAlive)) {
-            if (entity == client.player || entity.isSpectator()) continue;
-            if (entity instanceof Player && !config.players) continue;
-            if (!(entity instanceof Player) && !config.mobs) continue;
-            if (entity.distanceToSqr(client.player) > SCAN_RANGE_SQUARED) continue;
+        long gameTime = client.level.getGameTime();
+        boolean settingsChanged = cachedLevel != client.level
+                || lastScannedGameTime == Long.MIN_VALUE
+                || lastScanRange != config.scanRange
+                || lastMarkPercent != config.markPercent
+                || lastPlayers != config.players
+                || lastMobs != config.mobs;
+        // The costly entity query and cobweb clipping run every second tick.
+        // Shield state is refreshed below on every tick.
+        boolean rescan = settingsChanged || gameTime - lastScannedGameTime >= 2L;
 
-            AABB entityBox = entity.getBoundingBox();
-            if (config.markPercent > 0) {
-                for (AABB outsidePart : findOutsideParts(client, entityBox)) {
-                    updatedBoxes.add(new OverlayBox(outsidePart, false));
+        if (rescan) {
+            cachedLevel = client.level;
+            double scanRange = Math.max(16, Math.min(64, config.scanRange));
+            double scanRangeSquared = scanRange * scanRange;
+            Vec3 playerPos = client.player.position();
+            AABB searchArea = new AABB(
+                    playerPos.x - scanRange, playerPos.y - scanRange, playerPos.z - scanRange,
+                    playerPos.x + scanRange, playerPos.y + scanRange, playerPos.z + scanRange
+            );
+
+            List<LivingEntity> targets = new ArrayList<>();
+            List<OverlayBox> hitboxBoxes = new ArrayList<>();
+            for (LivingEntity entity : client.level.getEntitiesOfClass(
+                    LivingEntity.class, searchArea, LivingEntity::isAlive)) {
+                if (entity == client.player || entity.isSpectator()) continue;
+                if (entity instanceof Player && !config.players) continue;
+                if (!(entity instanceof Player) && !config.mobs) continue;
+                if (entity.distanceToSqr(client.player) > scanRangeSquared) continue;
+
+                targets.add(entity);
+                if (config.markPercent > 0) {
+                    for (AABB outsidePart : findOutsideParts(client, entity.getBoundingBox())) {
+                        hitboxBoxes.add(new OverlayBox(outsidePart, false));
+                    }
                 }
             }
 
-            // isBlocking() is true while the entity is actively blocking with a shield.
-            if (config.showShieldIndicator && entity.isBlocking()) {
+            cachedTargets = targets.isEmpty() ? List.of() : List.copyOf(targets);
+            cachedHitboxBoxes = hitboxBoxes.isEmpty() ? List.of() : List.copyOf(hitboxBoxes);
+            lastScannedGameTime = gameTime;
+            lastScanRange = config.scanRange;
+            lastMarkPercent = config.markPercent;
+            lastPlayers = config.players;
+            lastMobs = config.mobs;
+        }
+
+        // Reuse cached hitbox geometry, but refresh shield markers every client tick.
+        List<OverlayBox> updatedBoxes = new ArrayList<>(cachedHitboxBoxes.size() + cachedTargets.size());
+        updatedBoxes.addAll(cachedHitboxBoxes);
+        if (config.showShieldIndicator) {
+            double scanRangeSquared = (double) config.scanRange * config.scanRange;
+            for (LivingEntity entity : cachedTargets) {
+                if (!entity.isAlive() || entity.isSpectator()
+                        || entity.distanceToSqr(client.player) > scanRangeSquared
+                        || !entity.isBlocking()) {
+                    continue;
+                }
+
+                AABB entityBox = entity.getBoundingBox();
                 double centerX = (entityBox.minX + entityBox.maxX) * 0.5;
                 double centerZ = (entityBox.minZ + entityBox.maxZ) * 0.5;
                 double markerY = entityBox.maxY + 0.08;
@@ -161,9 +224,6 @@ public final class CobwebHitboxRenderer {
     }
 
     private static List<AABB> findOutsideParts(Minecraft client, AABB entityBox) {
-        List<AABB> outside = new ArrayList<>(1);
-        outside.add(entityBox);
-
         int minX = Mth.floor(entityBox.minX);
         int minY = Mth.floor(entityBox.minY);
         int minZ = Mth.floor(entityBox.minZ);
@@ -171,6 +231,8 @@ public final class CobwebHitboxRenderer {
         int maxY = Mth.floor(Math.nextDown(entityBox.maxY));
         int maxZ = Mth.floor(Math.nextDown(entityBox.maxZ));
 
+        // Fast path: most entities are not inside cobwebs, so avoid all box-splitting allocations.
+        List<AABB> cobwebCuts = new ArrayList<>(2);
         BlockPos.MutableBlockPos position = new BlockPos.MutableBlockPos();
         for (int x = minX; x <= maxX; x++) {
             for (int y = minY; y <= maxY; y++) {
@@ -179,14 +241,20 @@ public final class CobwebHitboxRenderer {
                     if (!client.level.getBlockState(position).is(Blocks.COBWEB)) continue;
 
                     AABB cut = intersection(entityBox, new AABB(x, y, z, x + 1.0, y + 1.0, z + 1.0));
-                    if (cut == null) continue;
-
-                    List<AABB> remaining = new ArrayList<>(outside.size() * 3);
-                    for (AABB piece : outside) remaining.addAll(subtract(piece, cut));
-                    outside = remaining;
-                    if (outside.isEmpty()) return List.of();
+                    if (cut != null) cobwebCuts.add(cut);
                 }
             }
+        }
+
+        if (cobwebCuts.isEmpty()) return List.of(entityBox);
+
+        List<AABB> outside = new ArrayList<>(6);
+        outside.add(entityBox);
+        for (AABB cut : cobwebCuts) {
+            List<AABB> remaining = new ArrayList<>(outside.size() * 3);
+            for (AABB piece : outside) remaining.addAll(subtract(piece, cut));
+            outside = remaining;
+            if (outside.isEmpty()) return List.of();
         }
         return outside;
     }
