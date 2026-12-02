@@ -12,6 +12,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.level.block.Blocks;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
@@ -27,7 +28,7 @@ public final class CobwebHitboxMod implements ClientModInitializer {
         ModConfig.load();
 
         ColorProviderRegistry.BLOCK.register(
-                (state, world, pos, tintIndex) -> tintIndex == 0 ? ModConfig.INSTANCE.cobwebColor : -1,
+                (state, world, pos, tintIndex) -> tintIndex == 0 ? ARGB.opaque(ModConfig.INSTANCE.cobwebColor) : -1,
                 Blocks.COBWEB
         );
 
