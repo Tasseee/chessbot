@@ -58,7 +58,7 @@ public final class CobwebHitboxRenderer {
 
     private CobwebHitboxRenderer() {}
 
-    private record OverlayBox(AABB bounds, boolean shieldIndicator, LivingEntity owner, Vec3 anchorPosition) {}
+    private record OverlayBox(AABB bounds, boolean shieldIndicator, boolean cobwebPart, LivingEntity owner, Vec3 anchorPosition) {}
 
     private static net.minecraft.world.level.Level cachedLevel;
     private static List<LivingEntity> cachedTargets = List.of();
@@ -68,6 +68,9 @@ public final class CobwebHitboxRenderer {
     private static int lastMarkPercent = -1;
     private static boolean lastPlayers;
     private static boolean lastMobs;
+    private static int lastCobwebMode = -1;
+    private static int lastScanInterval = -1;
+    private static boolean lastAdaptiveScanning;
 
     public static void update(Minecraft client) {
         ModConfig config = ModConfig.INSTANCE;
@@ -100,10 +103,18 @@ public final class CobwebHitboxRenderer {
                 || lastScanRange != config.scanRange
                 || lastMarkPercent != config.markPercent
                 || lastPlayers != config.players
-                || lastMobs != config.mobs;
+                || lastMobs != config.mobs
+                || lastCobwebMode != config.cobwebMode
+                || lastScanInterval != config.scanIntervalTicks
+                || lastAdaptiveScanning != config.adaptiveScanning;
         // Entity discovery and cobweb clipping are deliberately throttled to reduce client-side work.
         // Rendering interpolates the cached boxes every frame, so movement remains fluid.
-        boolean rescan = settingsChanged || gameTime - lastScannedGameTime >= RESCAN_INTERVAL_TICKS;
+        long scanInterval = Math.max(1, config.scanIntervalTicks);
+        if (config.adaptiveScanning) {
+            if (cachedTargets.size() >= 24) scanInterval = Math.min(10, scanInterval + 3);
+            else if (cachedTargets.size() >= 12) scanInterval = Math.min(8, scanInterval + 1);
+        }
+        boolean rescan = settingsChanged || gameTime - lastScannedGameTime >= scanInterval;
 
         if (rescan) {
             cachedLevel = client.level;
@@ -127,8 +138,14 @@ public final class CobwebHitboxRenderer {
                 targets.add(entity);
                 if (config.markPercent > 0) {
                     Vec3 anchorPosition = entity.position();
-                    for (AABB outsidePart : findOutsideParts(client, entity.getBoundingBox())) {
-                        hitboxBoxes.add(new OverlayBox(outsidePart, false, entity, anchorPosition));
+                    List<AABB> visibleParts = switch (config.cobwebMode) {
+                        case 1 -> findOutsideParts(client, entity.getBoundingBox());
+                        case 2 -> findInsideParts(client, entity.getBoundingBox());
+                        default -> List.of(entity.getBoundingBox());
+                    };
+                    boolean cobwebPart = config.cobwebMode == 2;
+                    for (AABB visiblePart : visibleParts) {
+                        hitboxBoxes.add(new OverlayBox(visiblePart, false, cobwebPart, entity, anchorPosition));
                     }
                 }
             }
@@ -140,6 +157,9 @@ public final class CobwebHitboxRenderer {
             lastMarkPercent = config.markPercent;
             lastPlayers = config.players;
             lastMobs = config.mobs;
+            lastCobwebMode = config.cobwebMode;
+            lastScanInterval = config.scanIntervalTicks;
+            lastAdaptiveScanning = config.adaptiveScanning;
         }
 
         // Shield markers are refreshed every tick. Avoid allocating a combined list when none are active.
@@ -165,7 +185,7 @@ public final class CobwebHitboxRenderer {
                     updatedBoxes = new ArrayList<>(cachedHitboxBoxes.size() + 4);
                     updatedBoxes.addAll(cachedHitboxBoxes);
                 }
-                updatedBoxes.add(new OverlayBox(marker, true, entity, entity.position()));
+                updatedBoxes.add(new OverlayBox(marker, true, false, entity, entity.position()));
             }
         }
 
@@ -201,11 +221,13 @@ public final class CobwebHitboxRenderer {
             LivingEntity owner = overlay.owner();
             if (owner.isRemoved()) continue;
 
-            // Vanilla-style partial-tick interpolation keeps the overlay visually attached between ticks.
             Vec3 anchor = overlay.anchorPosition();
-            double offsetX = owner.xo + (owner.getX() - owner.xo) * partialTick - anchor.x;
-            double offsetY = owner.yo + (owner.getY() - owner.yo) * partialTick - anchor.y;
-            double offsetZ = owner.zo + (owner.getZ() - owner.zo) * partialTick - anchor.z;
+            double offsetX = (config.smoothInterpolation
+                    ? owner.xo + (owner.getX() - owner.xo) * partialTick : owner.getX()) - anchor.x;
+            double offsetY = (config.smoothInterpolation
+                    ? owner.yo + (owner.getY() - owner.yo) * partialTick : owner.getY()) - anchor.y;
+            double offsetZ = (config.smoothInterpolation
+                    ? owner.zo + (owner.getZ() - owner.zo) * partialTick : owner.getZ()) - anchor.z;
 
             AABB part = overlay.bounds();
             double minX = part.minX + offsetX;
@@ -214,6 +236,8 @@ public final class CobwebHitboxRenderer {
             double maxX = part.maxX + offsetX;
             double maxY = part.maxY + offsetY;
             double maxZ = part.maxZ + offsetZ;
+            if (config.distanceCulling && distanceToBoxSquared(camera, minX, minY, minZ, maxX, maxY, maxZ)
+                    > (double) config.cullingRange * config.cullingRange) continue;
 
             float red;
             float green;
@@ -227,6 +251,12 @@ public final class CobwebHitboxRenderer {
                 blue = (SHIELD_INDICATOR_COLOR & 0xFF) / 255.0f;
                 alpha = 1.0f;
                 markedMaxY = maxY;
+            } else if (overlay.cobwebPart()) {
+                red = ((config.cobwebColor >> 16) & 0xFF) / 255.0f;
+                green = ((config.cobwebColor >> 8) & 0xFF) / 255.0f;
+                blue = (config.cobwebColor & 0xFF) / 255.0f;
+                alpha = hitboxAlpha;
+                markedMaxY = minY + (maxY - minY) * fillPart;
             } else {
                 red = hitboxRed;
                 green = hitboxGreen;
@@ -236,18 +266,47 @@ public final class CobwebHitboxRenderer {
             }
 
             if (markedMaxY - minY <= 0.0001) continue;
-            renderFilledBox(
-                    positionMatrix, buffer,
+            renderStyledBox(positionMatrix, buffer,
                     (float) minX, (float) minY, (float) minZ,
                     (float) maxX, (float) markedMaxY, (float) maxZ,
-                    red, green, blue, alpha
-            );
+                    red, green, blue, alpha, config.hitboxStyle, glowPulse,
+                    config.glowIntensity / 100.0f);
             hasGeometry = true;
         }
 
         matrices.popPose();
         if (!hasGeometry) return;
         draw(client, pipeline, buffer);
+    }
+
+    private static double distanceToBoxSquared(Vec3 point, double minX, double minY, double minZ,
+                                               double maxX, double maxY, double maxZ) {
+        double dx = Math.max(Math.max(minX - point.x, 0.0), point.x - maxX);
+        double dy = Math.max(Math.max(minY - point.y, 0.0), point.y - maxY);
+        double dz = Math.max(Math.max(minZ - point.z, 0.0), point.z - maxZ);
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    private static List<AABB> findInsideParts(Minecraft client, AABB entityBox) {
+        int minX = Mth.floor(entityBox.minX);
+        int minY = Mth.floor(entityBox.minY);
+        int minZ = Mth.floor(entityBox.minZ);
+        int maxX = Mth.floor(Math.nextDown(entityBox.maxX));
+        int maxY = Mth.floor(Math.nextDown(entityBox.maxY));
+        int maxZ = Mth.floor(Math.nextDown(entityBox.maxZ));
+        List<AABB> inside = new ArrayList<>(2);
+        BlockPos.MutableBlockPos position = new BlockPos.MutableBlockPos();
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    position.set(x, y, z);
+                    if (!client.level.getBlockState(position).is(Blocks.COBWEB)) continue;
+                    AABB cut = intersection(entityBox, new AABB(x, y, z, x + 1.0, y + 1.0, z + 1.0));
+                    if (cut != null) inside.add(cut);
+                }
+            }
+        }
+        return inside.isEmpty() ? List.of() : inside;
     }
 
     private static List<AABB> findOutsideParts(Minecraft client, AABB entityBox) {
@@ -316,6 +375,57 @@ public final class CobwebHitboxRenderer {
         if (maxX - minX > 0.0001 && maxY - minY > 0.0001 && maxZ - minZ > 0.0001) {
             boxes.add(new AABB(minX, minY, minZ, maxX, maxY, maxZ));
         }
+    }
+
+    private static void renderStyledBox(Matrix4fc matrix, BufferBuilder buffer,
+                                        float minX, float minY, float minZ,
+                                        float maxX, float maxY, float maxZ,
+                                        float red, float green, float blue, float alpha,
+                                        int style, float pulse, float glowIntensity) {
+        switch (style) {
+            case 1 -> {
+                renderFilledBox(matrix, buffer, minX, minY, minZ, maxX, maxY, maxZ,
+                        red, green, blue, alpha * 0.14f);
+                renderEdgeBars(matrix, buffer, minX, minY, minZ, maxX, maxY, maxZ,
+                        red, green, blue, alpha, 0.012f);
+            }
+            case 2 -> renderEdgeBars(matrix, buffer, minX, minY, minZ, maxX, maxY, maxZ,
+                    red, green, blue, alpha, 0.009f);
+            case 3 -> {
+                renderFilledBox(matrix, buffer, minX, minY, minZ, maxX, maxY, maxZ,
+                        red, green, blue, alpha * 0.22f);
+                if (glowIntensity > 0.001f) {
+                    renderEdgeBars(matrix, buffer, minX, minY, minZ, maxX, maxY, maxZ,
+                            red, green, blue, alpha * glowIntensity * pulse * 0.22f, 0.045f);
+                    renderEdgeBars(matrix, buffer, minX, minY, minZ, maxX, maxY, maxZ,
+                            red, green, blue, alpha * glowIntensity, 0.012f);
+                }
+            }
+            default -> renderFilledBox(matrix, buffer, minX, minY, minZ, maxX, maxY, maxZ,
+                    red, green, blue, alpha);
+        }
+    }
+
+    private static void renderEdgeBars(Matrix4fc matrix, BufferBuilder buffer,
+                                       float minX, float minY, float minZ,
+                                       float maxX, float maxY, float maxZ,
+                                       float red, float green, float blue, float alpha, float thickness) {
+        float t = thickness * 0.5f;
+        // Four vertical edges.
+        renderFilledBox(matrix, buffer, minX - t, minY, minZ - t, minX + t, maxY, minZ + t, red, green, blue, alpha);
+        renderFilledBox(matrix, buffer, maxX - t, minY, minZ - t, maxX + t, maxY, minZ + t, red, green, blue, alpha);
+        renderFilledBox(matrix, buffer, minX - t, minY, maxZ - t, minX + t, maxY, maxZ + t, red, green, blue, alpha);
+        renderFilledBox(matrix, buffer, maxX - t, minY, maxZ - t, maxX + t, maxY, maxZ + t, red, green, blue, alpha);
+        // Four edges parallel to X.
+        renderFilledBox(matrix, buffer, minX, minY - t, minZ - t, maxX, minY + t, minZ + t, red, green, blue, alpha);
+        renderFilledBox(matrix, buffer, minX, maxY - t, minZ - t, maxX, maxY + t, minZ + t, red, green, blue, alpha);
+        renderFilledBox(matrix, buffer, minX, minY - t, maxZ - t, maxX, minY + t, maxZ + t, red, green, blue, alpha);
+        renderFilledBox(matrix, buffer, minX, maxY - t, maxZ - t, maxX, maxY + t, maxZ + t, red, green, blue, alpha);
+        // Four edges parallel to Z.
+        renderFilledBox(matrix, buffer, minX - t, minY - t, minZ, minX + t, minY + t, maxZ, red, green, blue, alpha);
+        renderFilledBox(matrix, buffer, minX - t, maxY - t, minZ, minX + t, maxY + t, maxZ, red, green, blue, alpha);
+        renderFilledBox(matrix, buffer, maxX - t, minY - t, minZ, maxX + t, minY + t, maxZ, red, green, blue, alpha);
+        renderFilledBox(matrix, buffer, maxX - t, maxY - t, minZ, maxX + t, maxY + t, maxZ, red, green, blue, alpha);
     }
 
     private static void renderFilledBox(Matrix4fc matrix, BufferBuilder buffer,

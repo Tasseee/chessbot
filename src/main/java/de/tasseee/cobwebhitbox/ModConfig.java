@@ -11,18 +11,36 @@ import java.util.Properties;
 
 public final class ModConfig {
     public static final ModConfig INSTANCE = new ModConfig();
+
     public int markPercent = 100;
     public int alpha = 88;
     public int color = 0xFF3B6B;
     public int cobwebColor = 0x389BFF;
     public int scanRange = 48;
     public int extendedFov = 145;
+    public int extendedFovEnabledValue = 0;
     public boolean extendedFovEnabled = false;
     public boolean showHud = true;
     public boolean players = true;
     public boolean mobs = false;
     public boolean throughWalls = false;
     public boolean showShieldIndicator = true;
+
+    // Visuals: 0 = solid, 1 = outline, 2 = wireframe, 3 = animated glow.
+    public int hitboxStyle = 0;
+    public boolean animatedGlow = true;
+    public int glowSpeed = 45;
+    public int glowIntensity = 75;
+
+    // Performance controls.
+    public int scanIntervalTicks = 3;
+    public boolean adaptiveScanning = true;
+    public boolean distanceCulling = true;
+    public int cullingRange = 48;
+    public boolean smoothInterpolation = true;
+
+    // Cobweb mode: 0 = disabled, 1 = show parts outside webs, 2 = show only web intersections.
+    public int cobwebMode = 1;
 
     private ModConfig() {}
 
@@ -48,6 +66,17 @@ public final class ModConfig {
             INSTANCE.mobs = Boolean.parseBoolean(properties.getProperty("mobs", Boolean.toString(INSTANCE.mobs)));
             INSTANCE.throughWalls = Boolean.parseBoolean(properties.getProperty("throughWalls", Boolean.toString(INSTANCE.throughWalls)));
             INSTANCE.showShieldIndicator = Boolean.parseBoolean(properties.getProperty("showShieldIndicator", Boolean.toString(INSTANCE.showShieldIndicator)));
+
+            INSTANCE.hitboxStyle = clamp(parseInt(properties.getProperty("hitboxStyle"), INSTANCE.hitboxStyle), 0, 3);
+            INSTANCE.animatedGlow = Boolean.parseBoolean(properties.getProperty("animatedGlow", Boolean.toString(INSTANCE.animatedGlow)));
+            INSTANCE.glowSpeed = clamp(parseInt(properties.getProperty("glowSpeed"), INSTANCE.glowSpeed), 1, 100);
+            INSTANCE.glowIntensity = clamp(parseInt(properties.getProperty("glowIntensity"), INSTANCE.glowIntensity), 0, 100);
+            INSTANCE.scanIntervalTicks = clamp(parseInt(properties.getProperty("scanIntervalTicks"), INSTANCE.scanIntervalTicks), 1, 10);
+            INSTANCE.adaptiveScanning = Boolean.parseBoolean(properties.getProperty("adaptiveScanning", Boolean.toString(INSTANCE.adaptiveScanning)));
+            INSTANCE.distanceCulling = Boolean.parseBoolean(properties.getProperty("distanceCulling", Boolean.toString(INSTANCE.distanceCulling)));
+            INSTANCE.cullingRange = clamp(parseInt(properties.getProperty("cullingRange"), INSTANCE.cullingRange), 16, 64);
+            INSTANCE.smoothInterpolation = Boolean.parseBoolean(properties.getProperty("smoothInterpolation", Boolean.toString(INSTANCE.smoothInterpolation)));
+            INSTANCE.cobwebMode = clamp(parseInt(properties.getProperty("cobwebMode"), INSTANCE.cobwebMode), 0, 2);
         } catch (IOException exception) {
             CobwebHitboxMod.LOGGER.error("Could not load Cobweb Hitbox config", exception);
         }
@@ -67,6 +96,17 @@ public final class ModConfig {
         properties.setProperty("mobs", Boolean.toString(INSTANCE.mobs));
         properties.setProperty("throughWalls", Boolean.toString(INSTANCE.throughWalls));
         properties.setProperty("showShieldIndicator", Boolean.toString(INSTANCE.showShieldIndicator));
+
+        properties.setProperty("hitboxStyle", Integer.toString(INSTANCE.hitboxStyle));
+        properties.setProperty("animatedGlow", Boolean.toString(INSTANCE.animatedGlow));
+        properties.setProperty("glowSpeed", Integer.toString(INSTANCE.glowSpeed));
+        properties.setProperty("glowIntensity", Integer.toString(INSTANCE.glowIntensity));
+        properties.setProperty("scanIntervalTicks", Integer.toString(INSTANCE.scanIntervalTicks));
+        properties.setProperty("adaptiveScanning", Boolean.toString(INSTANCE.adaptiveScanning));
+        properties.setProperty("distanceCulling", Boolean.toString(INSTANCE.distanceCulling));
+        properties.setProperty("cullingRange", Integer.toString(INSTANCE.cullingRange));
+        properties.setProperty("smoothInterpolation", Boolean.toString(INSTANCE.smoothInterpolation));
+        properties.setProperty("cobwebMode", Integer.toString(INSTANCE.cobwebMode));
         try {
             Files.createDirectories(file().getParent());
             try (OutputStream output = Files.newOutputStream(file())) {
