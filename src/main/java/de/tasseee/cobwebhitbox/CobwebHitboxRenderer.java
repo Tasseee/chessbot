@@ -52,12 +52,13 @@ public final class CobwebHitboxRenderer {
     private static final Matrix4f TEXTURE_MATRIX = new Matrix4f();
     private static MappableRingBuffer vertexBuffer;
 
-    // World-space boxes are rebuilt once per client tick, not once per rendered frame.
+    // Entity discovery and cobweb clipping are throttled; the cached geometry is interpolated at render time.
+    private static final long RESCAN_INTERVAL_TICKS = 3L;
     private static List<OverlayBox> cachedOverlayBoxes = List.of();
 
     private CobwebHitboxRenderer() {}
 
-    private record OverlayBox(AABB bounds, boolean shieldIndicator) {}
+    private record OverlayBox(AABB bounds, boolean shieldIndicator, LivingEntity owner, Vec3 anchorPosition) {}
 
     private static net.minecraft.world.level.Level cachedLevel;
     private static List<LivingEntity> cachedTargets = List.of();
@@ -100,9 +101,9 @@ public final class CobwebHitboxRenderer {
                 || lastMarkPercent != config.markPercent
                 || lastPlayers != config.players
                 || lastMobs != config.mobs;
-        // The costly entity query and cobweb clipping run every second tick.
-        // Shield state is refreshed below on every tick.
-        boolean rescan = settingsChanged || gameTime - lastScannedGameTime >= 2L;
+        // Entity discovery and cobweb clipping are deliberately throttled to reduce client-side work.
+        // Rendering interpolates the cached boxes every frame, so movement remains fluid.
+        boolean rescan = settingsChanged || gameTime - lastScannedGameTime >= RESCAN_INTERVAL_TICKS;
 
         if (rescan) {
             cachedLevel = client.level;
@@ -125,8 +126,9 @@ public final class CobwebHitboxRenderer {
 
                 targets.add(entity);
                 if (config.markPercent > 0) {
+                    Vec3 anchorPosition = entity.position();
                     for (AABB outsidePart : findOutsideParts(client, entity.getBoundingBox())) {
-                        hitboxBoxes.add(new OverlayBox(outsidePart, false));
+                        hitboxBoxes.add(new OverlayBox(outsidePart, false, entity, anchorPosition));
                     }
                 }
             }
@@ -140,9 +142,8 @@ public final class CobwebHitboxRenderer {
             lastMobs = config.mobs;
         }
 
-        // Reuse cached hitbox geometry, but refresh shield markers every client tick.
-        List<OverlayBox> updatedBoxes = new ArrayList<>(cachedHitboxBoxes.size() + cachedTargets.size());
-        updatedBoxes.addAll(cachedHitboxBoxes);
+        // Shield markers are refreshed every tick. Avoid allocating a combined list when none are active.
+        List<OverlayBox> updatedBoxes = null;
         if (config.showShieldIndicator) {
             double scanRangeSquared = (double) config.scanRange * config.scanRange;
             for (LivingEntity entity : cachedTargets) {
@@ -160,11 +161,17 @@ public final class CobwebHitboxRenderer {
                         centerX - 0.13, markerY, centerZ - 0.13,
                         centerX + 0.13, markerY + 0.24, centerZ + 0.13
                 );
-                updatedBoxes.add(new OverlayBox(marker, true));
+                if (updatedBoxes == null) {
+                    updatedBoxes = new ArrayList<>(cachedHitboxBoxes.size() + 4);
+                    updatedBoxes.addAll(cachedHitboxBoxes);
+                }
+                updatedBoxes.add(new OverlayBox(marker, true, entity, entity.position()));
             }
         }
 
-        cachedOverlayBoxes = updatedBoxes.isEmpty() ? List.of() : List.copyOf(updatedBoxes);
+        cachedOverlayBoxes = updatedBoxes == null
+                ? cachedHitboxBoxes
+                : List.copyOf(updatedBoxes);
     }
 
     public static void render(WorldRenderContext context) {
@@ -187,9 +194,26 @@ public final class CobwebHitboxRenderer {
         float hitboxBlue = (config.color & 0xFF) / 255.0f;
         float hitboxAlpha = config.alpha / 100.0f;
         double fillPart = config.markPercent / 100.0;
+        float partialTick = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 
         for (OverlayBox overlay : boxes) {
+            LivingEntity owner = overlay.owner();
+            if (owner.isRemoved()) continue;
+
+            // Vanilla-style partial-tick interpolation keeps the overlay visually attached between ticks.
+            Vec3 anchor = overlay.anchorPosition();
+            double offsetX = owner.xo + (owner.getX() - owner.xo) * partialTick - anchor.x;
+            double offsetY = owner.yo + (owner.getY() - owner.yo) * partialTick - anchor.y;
+            double offsetZ = owner.zo + (owner.getZ() - owner.zo) * partialTick - anchor.z;
+
             AABB part = overlay.bounds();
+            double minX = part.minX + offsetX;
+            double minY = part.minY + offsetY;
+            double minZ = part.minZ + offsetZ;
+            double maxX = part.maxX + offsetX;
+            double maxY = part.maxY + offsetY;
+            double maxZ = part.maxZ + offsetZ;
+
             float red;
             float green;
             float blue;
@@ -201,20 +225,20 @@ public final class CobwebHitboxRenderer {
                 green = ((SHIELD_INDICATOR_COLOR >> 8) & 0xFF) / 255.0f;
                 blue = (SHIELD_INDICATOR_COLOR & 0xFF) / 255.0f;
                 alpha = 1.0f;
-                markedMaxY = part.maxY;
+                markedMaxY = maxY;
             } else {
                 red = hitboxRed;
                 green = hitboxGreen;
                 blue = hitboxBlue;
                 alpha = hitboxAlpha;
-                markedMaxY = part.minY + (part.maxY - part.minY) * fillPart;
+                markedMaxY = minY + (maxY - minY) * fillPart;
             }
 
-            if (markedMaxY - part.minY <= 0.0001) continue;
+            if (markedMaxY - minY <= 0.0001) continue;
             renderFilledBox(
                     positionMatrix, buffer,
-                    (float) part.minX, (float) part.minY, (float) part.minZ,
-                    (float) part.maxX, (float) markedMaxY, (float) part.maxZ,
+                    (float) minX, (float) minY, (float) minZ,
+                    (float) maxX, (float) markedMaxY, (float) maxZ,
                     red, green, blue, alpha
             );
         }

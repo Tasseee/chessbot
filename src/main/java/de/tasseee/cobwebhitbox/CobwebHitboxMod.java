@@ -64,7 +64,8 @@ public final class CobwebHitboxMod implements ClientModInitializer {
         if (client.level == null || client.player == null || client.levelRenderer == null) return;
 
         BlockPos playerPos = client.player.blockPosition();
-        int radius = 48;
+        // Rebuild only nearby sections; a 48-block cube caused large chunk rebuild spikes.
+        int radius = 12;
         client.levelRenderer.setBlocksDirty(
                 playerPos.getX() - radius, playerPos.getY() - radius, playerPos.getZ() - radius,
                 playerPos.getX() + radius, playerPos.getY() + radius, playerPos.getZ() + radius
