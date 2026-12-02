@@ -24,14 +24,11 @@ public final class CobwebHitboxMod implements ClientModInitializer {
     public void onInitializeClient() {
         ModConfig.load();
 
-        // Block tint is used by placed cobwebs in the world.
         ColorProviderRegistry.BLOCK.register(
                 (state, world, pos, tintIndex) -> tintIndex == 0 ? ModConfig.INSTANCE.cobwebColor : -1,
                 Blocks.COBWEB
         );
 
-        // The access widener exposes Minecraft's item tint registry so the
-        // cobweb item can use the same live color in inventories and hand.
         net.minecraft.client.color.item.ItemTintSources.ID_MAPPER.put(
                 Identifier.fromNamespaceAndPath(MOD_ID, "config"),
                 CobwebItemTintSource.MAP_CODEC
@@ -40,7 +37,7 @@ public final class CobwebHitboxMod implements ClientModInitializer {
         openConfigKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.cobwebhitbox.open",
                 InputConstants.Type.KEYSYM,
-                GLFW.GLFW_KEY_U,
+                GLFW.GLFW_KEY_RIGHT_SHIFT,
                 KeyMapping.Category.MISC
         ));
 

@@ -38,6 +38,7 @@ import java.util.OptionalInt;
 public final class CobwebHitboxRenderer {
     private static final double SCAN_RANGE = 32.0;
     private static final double SCAN_RANGE_SQUARED = SCAN_RANGE * SCAN_RANGE;
+    private static final int SHIELD_INDICATOR_COLOR = 0x53E5F5;
     private static final ByteBufferBuilder ALLOCATOR = new ByteBufferBuilder(RenderType.SMALL_BUFFER_SIZE);
     private static final RenderPipeline THROUGH_WALLS = RenderPipelines.register(
             RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
@@ -52,15 +53,18 @@ public final class CobwebHitboxRenderer {
     private static MappableRingBuffer vertexBuffer;
 
     // World-space boxes are rebuilt once per client tick, not once per rendered frame.
-    private static List<AABB> cachedOutsideParts = List.of();
+    private static List<OverlayBox> cachedOverlayBoxes = List.of();
 
     private CobwebHitboxRenderer() {}
 
+    private record OverlayBox(AABB bounds, boolean shieldIndicator) {}
+
     public static void update(Minecraft client) {
         ModConfig config = ModConfig.INSTANCE;
-        if (client.level == null || client.player == null || config.markPercent <= 0
-                || (!config.players && !config.mobs)) {
-            cachedOutsideParts = List.of();
+        if (client.level == null || client.player == null
+                || (!config.players && !config.mobs)
+                || (config.markPercent <= 0 && !config.showShieldIndicator)) {
+            cachedOverlayBoxes = List.of();
             return;
         }
 
@@ -70,24 +74,41 @@ public final class CobwebHitboxRenderer {
                 playerPos.x + SCAN_RANGE, playerPos.y + SCAN_RANGE, playerPos.z + SCAN_RANGE
         );
 
-        List<AABB> updatedParts = new ArrayList<>();
+        List<OverlayBox> updatedBoxes = new ArrayList<>();
         for (LivingEntity entity : client.level.getEntitiesOfClass(LivingEntity.class, searchArea, LivingEntity::isAlive)) {
             if (entity == client.player || entity.isSpectator()) continue;
             if (entity instanceof Player && !config.players) continue;
             if (!(entity instanceof Player) && !config.mobs) continue;
             if (entity.distanceToSqr(client.player) > SCAN_RANGE_SQUARED) continue;
 
-            updatedParts.addAll(findOutsideParts(client, entity.getBoundingBox()));
+            AABB entityBox = entity.getBoundingBox();
+            if (config.markPercent > 0) {
+                for (AABB outsidePart : findOutsideParts(client, entityBox)) {
+                    updatedBoxes.add(new OverlayBox(outsidePart, false));
+                }
+            }
+
+            // isBlocking() is true while the entity is actively blocking with a shield.
+            if (config.showShieldIndicator && entity.isBlocking()) {
+                double centerX = (entityBox.minX + entityBox.maxX) * 0.5;
+                double centerZ = (entityBox.minZ + entityBox.maxZ) * 0.5;
+                double markerY = entityBox.maxY + 0.08;
+                AABB marker = new AABB(
+                        centerX - 0.13, markerY, centerZ - 0.13,
+                        centerX + 0.13, markerY + 0.24, centerZ + 0.13
+                );
+                updatedBoxes.add(new OverlayBox(marker, true));
+            }
         }
 
-        cachedOutsideParts = updatedParts.isEmpty() ? List.of() : List.copyOf(updatedParts);
+        cachedOverlayBoxes = updatedBoxes.isEmpty() ? List.of() : List.copyOf(updatedBoxes);
     }
 
     public static void render(WorldRenderContext context) {
         Minecraft client = Minecraft.getInstance();
         ModConfig config = ModConfig.INSTANCE;
-        List<AABB> parts = cachedOutsideParts;
-        if (client.level == null || client.player == null || config.markPercent <= 0 || parts.isEmpty()) return;
+        List<OverlayBox> boxes = cachedOverlayBoxes;
+        if (client.level == null || client.player == null || boxes.isEmpty()) return;
 
         Vec3 camera = context.worldState().cameraRenderState.pos;
         PoseStack matrices = context.matrices();
@@ -98,16 +119,35 @@ public final class CobwebHitboxRenderer {
         RenderPipeline pipeline = config.throughWalls ? THROUGH_WALLS : RenderPipelines.DEBUG_FILLED_BOX;
         BufferBuilder buffer = new BufferBuilder(ALLOCATOR, pipeline.getVertexFormatMode(), pipeline.getVertexFormat());
 
-        float red = ((config.color >> 16) & 0xFF) / 255.0f;
-        float green = ((config.color >> 8) & 0xFF) / 255.0f;
-        float blue = (config.color & 0xFF) / 255.0f;
-        float alpha = config.alpha / 100.0f;
+        float hitboxRed = ((config.color >> 16) & 0xFF) / 255.0f;
+        float hitboxGreen = ((config.color >> 8) & 0xFF) / 255.0f;
+        float hitboxBlue = (config.color & 0xFF) / 255.0f;
+        float hitboxAlpha = config.alpha / 100.0f;
         double fillPart = config.markPercent / 100.0;
 
-        for (AABB part : parts) {
-            double markedMaxY = part.minY + (part.maxY - part.minY) * fillPart;
-            if (markedMaxY - part.minY <= 0.0001) continue;
+        for (OverlayBox overlay : boxes) {
+            AABB part = overlay.bounds();
+            float red;
+            float green;
+            float blue;
+            float alpha;
+            double markedMaxY;
 
+            if (overlay.shieldIndicator()) {
+                red = ((SHIELD_INDICATOR_COLOR >> 16) & 0xFF) / 255.0f;
+                green = ((SHIELD_INDICATOR_COLOR >> 8) & 0xFF) / 255.0f;
+                blue = (SHIELD_INDICATOR_COLOR & 0xFF) / 255.0f;
+                alpha = 1.0f;
+                markedMaxY = part.maxY;
+            } else {
+                red = hitboxRed;
+                green = hitboxGreen;
+                blue = hitboxBlue;
+                alpha = hitboxAlpha;
+                markedMaxY = part.minY + (part.maxY - part.minY) * fillPart;
+            }
+
+            if (markedMaxY - part.minY <= 0.0001) continue;
             renderFilledBox(
                     positionMatrix, buffer,
                     (float) part.minX, (float) part.minY, (float) part.minZ,
@@ -187,32 +227,26 @@ public final class CobwebHitboxRenderer {
                                         float minX, float minY, float minZ,
                                         float maxX, float maxY, float maxZ,
                                         float red, float green, float blue, float alpha) {
-        // Front face
         vertex(buffer, matrix, minX, minY, maxZ, red, green, blue, alpha);
         vertex(buffer, matrix, maxX, minY, maxZ, red, green, blue, alpha);
         vertex(buffer, matrix, maxX, maxY, maxZ, red, green, blue, alpha);
         vertex(buffer, matrix, minX, maxY, maxZ, red, green, blue, alpha);
-        // Back face
         vertex(buffer, matrix, maxX, minY, minZ, red, green, blue, alpha);
         vertex(buffer, matrix, minX, minY, minZ, red, green, blue, alpha);
         vertex(buffer, matrix, minX, maxY, minZ, red, green, blue, alpha);
         vertex(buffer, matrix, maxX, maxY, minZ, red, green, blue, alpha);
-        // Left face
         vertex(buffer, matrix, minX, minY, minZ, red, green, blue, alpha);
         vertex(buffer, matrix, minX, minY, maxZ, red, green, blue, alpha);
         vertex(buffer, matrix, minX, maxY, maxZ, red, green, blue, alpha);
         vertex(buffer, matrix, minX, maxY, minZ, red, green, blue, alpha);
-        // Right face
         vertex(buffer, matrix, maxX, minY, maxZ, red, green, blue, alpha);
         vertex(buffer, matrix, maxX, minY, minZ, red, green, blue, alpha);
         vertex(buffer, matrix, maxX, maxY, minZ, red, green, blue, alpha);
         vertex(buffer, matrix, maxX, maxY, maxZ, red, green, blue, alpha);
-        // Top face
         vertex(buffer, matrix, minX, maxY, maxZ, red, green, blue, alpha);
         vertex(buffer, matrix, maxX, maxY, maxZ, red, green, blue, alpha);
         vertex(buffer, matrix, maxX, maxY, minZ, red, green, blue, alpha);
         vertex(buffer, matrix, minX, maxY, minZ, red, green, blue, alpha);
-        // Bottom face
         vertex(buffer, matrix, minX, minY, minZ, red, green, blue, alpha);
         vertex(buffer, matrix, maxX, minY, minZ, red, green, blue, alpha);
         vertex(buffer, matrix, maxX, minY, maxZ, red, green, blue, alpha);

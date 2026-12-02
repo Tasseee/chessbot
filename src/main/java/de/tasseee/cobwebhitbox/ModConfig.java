@@ -18,6 +18,7 @@ public final class ModConfig {
     public boolean players = true;
     public boolean mobs = false;
     public boolean throughWalls = false;
+    public boolean showShieldIndicator = true;
 
     private ModConfig() {}
 
@@ -38,6 +39,7 @@ public final class ModConfig {
             INSTANCE.players = Boolean.parseBoolean(properties.getProperty("players", Boolean.toString(INSTANCE.players)));
             INSTANCE.mobs = Boolean.parseBoolean(properties.getProperty("mobs", Boolean.toString(INSTANCE.mobs)));
             INSTANCE.throughWalls = Boolean.parseBoolean(properties.getProperty("throughWalls", Boolean.toString(INSTANCE.throughWalls)));
+            INSTANCE.showShieldIndicator = Boolean.parseBoolean(properties.getProperty("showShieldIndicator", Boolean.toString(INSTANCE.showShieldIndicator)));
         } catch (IOException exception) {
             CobwebHitboxMod.LOGGER.error("Could not load Cobweb Hitbox config", exception);
         }
@@ -52,6 +54,7 @@ public final class ModConfig {
         properties.setProperty("players", Boolean.toString(INSTANCE.players));
         properties.setProperty("mobs", Boolean.toString(INSTANCE.mobs));
         properties.setProperty("throughWalls", Boolean.toString(INSTANCE.throughWalls));
+        properties.setProperty("showShieldIndicator", Boolean.toString(INSTANCE.showShieldIndicator));
         try {
             Files.createDirectories(file().getParent());
             try (OutputStream output = Files.newOutputStream(file())) {

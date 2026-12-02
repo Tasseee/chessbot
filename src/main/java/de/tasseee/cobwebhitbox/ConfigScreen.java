@@ -1,6 +1,5 @@
 package de.tasseee.cobwebhitbox;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
@@ -14,7 +13,7 @@ import java.util.function.IntConsumer;
 
 public final class ConfigScreen extends Screen {
     private static final int PANEL_WIDTH = 380;
-    private static final int PANEL_HEIGHT = 420;
+    private static final int PANEL_HEIGHT = 450;
 
     private static final String[] HITBOX_PRESET_NAMES = {"Pink", "Blau", "Grün", "Lila", "Gold"};
     private static final int[] HITBOX_PRESET_COLORS = {0xFF3B6B, 0x35B8FF, 0x45D483, 0xA56BFF, 0xFFB32C};
@@ -30,6 +29,7 @@ public final class ConfigScreen extends Screen {
     private Button playersButton;
     private Button mobsButton;
     private Button wallsButton;
+    private Button shieldButton;
 
     public ConfigScreen(Screen parent) {
         super(Component.literal("Cobweb Hitbox"));
@@ -128,8 +128,13 @@ public final class ConfigScreen extends Screen {
             refreshToggleButtons();
         }).bounds(left + 20, top + 330, 340, 20).build());
 
+        shieldButton = addRenderableWidget(Button.builder(Component.empty(), button -> {
+            config.showShieldIndicator = !config.showShieldIndicator;
+            refreshToggleButtons();
+        }).bounds(left + 20, top + 356, 340, 20).build());
+
         addRenderableWidget(Button.builder(Component.literal("Speichern & schließen"), button -> onClose())
-                .bounds(left + 100, top + 365, 180, 22).build());
+                .bounds(left + 100, top + 398, 180, 22).build());
 
         refreshToggleButtons();
         updatePresetLabels();
@@ -160,6 +165,7 @@ public final class ConfigScreen extends Screen {
         playersButton.setMessage(Component.literal("Spieler: " + (config.players ? "AN" : "AUS")));
         mobsButton.setMessage(Component.literal("Mobs: " + (config.mobs ? "AN" : "AUS")));
         wallsButton.setMessage(Component.literal("Durch Wände: " + (config.throughWalls ? "AN" : "AUS")));
+        shieldButton.setMessage(Component.literal("Schild-Anzeige: " + (config.showShieldIndicator ? "AN" : "AUS")));
         ModConfig.save();
     }
 
@@ -181,6 +187,7 @@ public final class ConfigScreen extends Screen {
         graphics.drawString(this.font, "COBWEB-FARBE · WELT + INVENTAR", left + 20, top + 210, 0xFF72C8FF);
         graphics.drawString(this.font, "HEX (#RRGGBB)", left + 20, top + 247, 0xFFD8E1F0);
         graphics.drawString(this.font, "ZIELGRUPPE", left + 20, top + 291, 0xFF72C8FF);
+        graphics.drawString(this.font, "SCHILD-STATUS", left + 20, top + 382, 0xFF53E5F5);
 
         int hitboxColor = ModConfig.INSTANCE.color & 0xFFFFFF;
         graphics.fill(left + 314, top + 126, left + 359, top + 138, 0xFF000000);

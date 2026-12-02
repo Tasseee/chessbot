@@ -3,7 +3,7 @@
   "id": "cobwebhitbox",
   "version": "${version}",
   "name": "Cobweb Hitbox",
-  "description": "Highlights outside hitbox sections and lets you tint cobwebs in-world and in item views.",
+  "description": "Highlights outside hitbox sections, tints cobwebs, and indicates active shield blocking.",
   "authors": ["Tasseee"],
   "contact": {
     "sources": "https://github.com/Tasseee/chessbot/tree/cobweb-hitbox-mod"
