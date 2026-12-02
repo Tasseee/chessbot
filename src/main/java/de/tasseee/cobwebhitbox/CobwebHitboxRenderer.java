@@ -196,6 +196,7 @@ public final class CobwebHitboxRenderer {
         double fillPart = config.markPercent / 100.0;
         float partialTick = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 
+        boolean hasGeometry = false;
         for (OverlayBox overlay : boxes) {
             LivingEntity owner = overlay.owner();
             if (owner.isRemoved()) continue;
@@ -241,9 +242,11 @@ public final class CobwebHitboxRenderer {
                     (float) maxX, (float) markedMaxY, (float) maxZ,
                     red, green, blue, alpha
             );
+            hasGeometry = true;
         }
 
         matrices.popPose();
+        if (!hasGeometry) return;
         draw(client, pipeline, buffer);
     }
 
