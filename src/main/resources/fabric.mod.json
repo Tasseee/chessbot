@@ -3,13 +3,14 @@
   "id": "cobwebhitbox",
   "version": "${version}",
   "name": "Cobweb Hitbox",
-  "description": "Highlights the part of a living entity hitbox that is outside cobweb blocks.",
+  "description": "Highlights outside hitbox sections and lets you tint cobwebs in-world and in item views.",
   "authors": ["Tasseee"],
   "contact": {
     "sources": "https://github.com/Tasseee/chessbot/tree/cobweb-hitbox-mod"
   },
   "license": "MIT",
   "environment": "client",
+  "accessWidener": "cobwebhitbox.accesswidener",
   "entrypoints": {
     "client": ["de.tasseee.cobwebhitbox.CobwebHitboxMod"]
   },

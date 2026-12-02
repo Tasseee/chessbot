@@ -1,0 +1,12 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "minecraft:item/cobweb",
+    "tints": [
+      {
+        "type": "cobwebhitbox:config",
+        "color": 16777215
+      }
+    ]
+  }
+}

@@ -2,18 +2,16 @@
 
 Client-side Fabric mod for Minecraft Java 1.21.11.
 
-When another living entity intersects a cobweb block, the mod computes the entity hitbox minus the intersecting cobweb block volumes. The remaining outside pieces are drawn as translucent filled boxes. The percentage slider controls how much of each outside piece is filled vertically, starting at its bottom face.
+## Features
 
-## Controls
-
-- Press U to open the settings screen.
-- Markierungsanteil: vertical filled amount of each outside hitbox piece (0–100%).
-- Deckkraft: overlay opacity.
-- Color presets: Pink, Blau, Grün, Lila, Gold; a custom HEX field is also available.
-- Spieler / Mobs: choose which living entities are shown.
-- Durch Wände: optionally draw the overlay without depth testing.
-
-The entity and cobweb scan is calculated once per client tick and cached for rendering. The search radius is limited to 32 blocks around the player to reduce per-frame work.
+- U opens the settings screen.
+- The outside portion of living-entity hitboxes can be highlighted when they intersect cobwebs.
+- Hitbox color, percentage and opacity are configurable.
+- Cobwebs themselves can be tinted separately in the world and as items in inventory, hotbar, hand and dropped-item views.
+- Cobweb color presets: Blue, Cyan, Purple, Red and Gold, plus custom HEX.
+- Hitbox color presets: Pink, Blue, Green, Purple and Gold.
+- Player and mob filters, plus optional through-wall hitbox rendering.
+- Entity and cobweb scanning is cached once per client tick and limited to 32 blocks around the player.
 
 Settings are stored in the Minecraft config directory as cobweb-hitbox.properties.
 
@@ -27,4 +25,4 @@ Run:
 
 The remapped mod jar is written to:
 
-    build/libs/cobweb-hitbox-1.0.0.jar
+    build/libs/cobweb-hitbox-1.1.0.jar
