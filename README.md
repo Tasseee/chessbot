@@ -14,7 +14,7 @@ Client-side Fabric mod for Minecraft Java 1.21.11.
 - Player and mob filters, plus optional through-wall hitbox rendering.
 - Detection range is configurable from 16 to 64 blocks (48 by default).
 - Expensive entity scans and cobweb clipping run every second client tick; shield markers refresh every tick. A fast path avoids box-splitting work when targets are not inside cobwebs.
-- Animated status HUD with smooth slide/fade transitions; shows the detection range, marked percentage, shield setting and FOV.
+- Premium dark control-center settings UI with grouped cards, accent styling and clear section hierarchy.\n- Animated status HUD with smooth slide/fade transitions; shows the detection range, marked percentage, shield setting and FOV.
 - Optional extended FOV slider from 110° to 170°, bypassing the vanilla FOV cap while keeping vanilla FOV effects proportional.
 
 Settings are stored in the Minecraft config directory as cobweb-hitbox.properties.
@@ -29,4 +29,4 @@ Run:
 
 The remapped mod jar is written to:
 
-    build/libs/cobweb-hitbox-1.4.0.jar
+    build/libs/cobweb-hitbox-1.5.0.jar

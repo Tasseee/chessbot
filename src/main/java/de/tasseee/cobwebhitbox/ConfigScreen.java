@@ -12,8 +12,8 @@ import java.util.List;
 import java.util.function.IntConsumer;
 
 public final class ConfigScreen extends Screen {
-    private static final int PANEL_WIDTH = 380;
-    private static final int PANEL_HEIGHT = 552;
+    private static final int PANEL_WIDTH = 420;
+    private static final int PANEL_HEIGHT = 570;
     private static final String[] HITBOX_PRESET_NAMES = {"Rot", "Blau", "Grün", "Lila", "Gold"};
     private static final int[] HITBOX_PRESET_COLORS = {0xFF4040, 0x35B8FF, 0x45D483, 0xA56BFF, 0xFFB32C};
     private static final String[] COBWEB_PRESET_NAMES = {"Blau", "Cyan", "Lila", "Rot", "Gold"};
@@ -188,32 +188,62 @@ public final class ConfigScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         int left = left();
         int top = top();
-        graphics.fill(0, 0, this.width, this.height, 0xC0080D17);
-        graphics.fill(left, top, left + PANEL_WIDTH, top + PANEL_HEIGHT, 0xF0182234);
-        graphics.fill(left, top, left + PANEL_WIDTH, top + 3, 0xFF43B8FF);
 
-        graphics.drawCenteredString(this.font, "COBWEB HITBOX", this.width / 2, top + 12, 0xFFFFFFFF);
-        graphics.drawCenteredString(this.font, "Visuals  •  Einstellungen", this.width / 2, top + 30, 0xFF9FB0C8);
-        graphics.fill(left + 20, top + 51, left + PANEL_WIDTH - 20, top + 52, 0xFF39465C);
+        // Dimmed world backdrop and layered, premium dashboard surface.
+        graphics.fill(0, 0, this.width, this.height, 0xB8070D18);
+        graphics.fill(left - 1, top - 1, left + PANEL_WIDTH + 1, top + PANEL_HEIGHT + 1, 0xFF080D17);
+        graphics.fill(left, top, left + PANEL_WIDTH, top + PANEL_HEIGHT, 0xF0141D2D);
+        graphics.fill(left, top, left + PANEL_WIDTH, top + 4, 0xFF43B8FF);
+        graphics.fill(left, top + 4, left + 5, top + PANEL_HEIGHT, 0xFF267FB8);
 
-        graphics.drawString(this.font, "ERKENNUNGSREICHWEITE", left + 20, top + 59, 0xFF72C8FF);
-        graphics.drawString(this.font, "ERWEITERTER FOV", left + 20, top + 100, 0xFF72C8FF);
-        graphics.drawString(this.font, "HITBOX-MARKIERUNG", left + 20, top + 165, 0xFF72C8FF);
-        graphics.drawString(this.font, "HITBOX-FARBE", left + 20, top + 230, 0xFF72C8FF);
-        graphics.drawString(this.font, "HEX (#RRGGBB)", left + 20, top + 270, 0xFFD8E1F0);
-        graphics.drawString(this.font, "COBWEB-FARBE · WELT + INVENTAR", left + 20, top + 312, 0xFF72C8FF);
-        graphics.drawString(this.font, "HEX (#RRGGBB)", left + 20, top + 353, 0xFFD8E1F0);
-        graphics.drawString(this.font, "ZIELGRUPPE", left + 20, top + 396, 0xFF72C8FF);
-        graphics.drawString(this.font, "EXTRAS", left + 20, top + 452, 0xFF53E5F5);
+        // Header identity and live status.
+        graphics.fill(left + 18, top + 16, left + 52, top + 50, 0xFF173B59);
+        graphics.fill(left + 23, top + 21, left + 47, top + 45, 0xFF43B8FF);
+        graphics.drawCenteredString(this.font, "CH", left + 35, top + 28, 0xFFFFFFFF);
+        graphics.drawString(this.font, "COBWEB HITBOX", left + 64, top + 17, 0xFFFFFFFF);
+        graphics.drawString(this.font, "CLIENT CONTROL CENTER  /  1.21.11", left + 64, top + 33, 0xFF91A8C4);
+        graphics.fill(left + PANEL_WIDTH - 91, top + 23, left + PANEL_WIDTH - 18, top + 42, 0xFF153D37);
+        graphics.drawCenteredString(this.font, "● ONLINE", left + PANEL_WIDTH - 54, top + 29, 0xFF70E0B0);
+        graphics.fill(left + 20, top + 59, left + PANEL_WIDTH - 20, top + 60, 0xFF2C3B50);
+
+        // Section cards create hierarchy behind the native interactive controls.
+        card(graphics, left + 14, top + 68, left + PANEL_WIDTH - 14, top + 158);
+        card(graphics, left + 14, top + 166, left + PANEL_WIDTH - 14, top + 225);
+        card(graphics, left + 14, top + 233, left + PANEL_WIDTH - 14, top + 308);
+        card(graphics, left + 14, top + 316, left + PANEL_WIDTH - 14, top + 391);
+        card(graphics, left + 14, top + 398, left + PANEL_WIDTH - 14, top + 530);
+
+        graphics.drawString(this.font, "01  PERFORMANCE & VIEW", left + 25, top + 68, 0xFF71C9FF);
+        graphics.drawString(this.font, "02  HITBOX VISUALS", left + 25, top + 166, 0xFF71C9FF);
+        graphics.drawString(this.font, "03  HITBOX COLOR", left + 25, top + 233, 0xFF71C9FF);
+        graphics.drawString(this.font, "04  COBWEB APPEARANCE", left + 25, top + 316, 0xFF71C9FF);
+        graphics.drawString(this.font, "05  TARGETING & MODULES", left + 25, top + 398, 0xFF53E5F5);
+
+        graphics.drawString(this.font, "SCAN RANGE", left + 25, top + 85, 0xFFCAD6E5);
+        graphics.drawString(this.font, "EXTENDED FOV", left + 25, top + 126, 0xFFCAD6E5);
+        graphics.drawString(this.font, "FILL AMOUNT", left + 25, top + 183, 0xFFCAD6E5);
+        graphics.drawString(this.font, "OPACITY", left + 25, top + 208, 0xFFCAD6E5);
+        graphics.drawString(this.font, "HEX COLOR  ·  #RRGGBB", left + 25, top + 290, 0xFFCAD6E5);
+        graphics.drawString(this.font, "HEX COLOR  ·  #RRGGBB", left + 25, top + 373, 0xFFCAD6E5);
 
         int hitboxColor = ModConfig.INSTANCE.color & 0xFFFFFF;
-        graphics.fill(left + 314, top + 244, left + 359, top + 257, 0xFF000000);
-        graphics.fill(left + 315, top + 245, left + 358, top + 256, 0xFF000000 | hitboxColor);
+        graphics.fill(left + PANEL_WIDTH - 67, top + 251, left + PANEL_WIDTH - 25, top + 266, 0xFF05080E);
+        graphics.fill(left + PANEL_WIDTH - 65, top + 253, left + PANEL_WIDTH - 27, top + 264, 0xFF000000 | hitboxColor);
         int cobwebColor = ModConfig.INSTANCE.cobwebColor & 0xFFFFFF;
-        graphics.fill(left + 314, top + 327, left + 359, top + 340, 0xFF000000);
-        graphics.fill(left + 315, top + 328, left + 358, top + 339, 0xFF000000 | cobwebColor);
+        graphics.fill(left + PANEL_WIDTH - 67, top + 334, left + PANEL_WIDTH - 25, top + 349, 0xFF05080E);
+        graphics.fill(left + PANEL_WIDTH - 65, top + 336, left + PANEL_WIDTH - 27, top + 347, 0xFF000000 | cobwebColor);
+
+        graphics.fill(left + 20, top + PANEL_HEIGHT - 31, left + PANEL_WIDTH - 20, top + PANEL_HEIGHT - 30, 0xFF2C3B50);
+        graphics.drawString(this.font, "RIGHT SHIFT  ·  OPEN SETTINGS", left + 22, top + PANEL_HEIGHT - 20, 0xFF8296B1);
+        graphics.drawString(this.font, "CONFIG SAVED LOCALLY", left + PANEL_WIDTH - 151, top + PANEL_HEIGHT - 20, 0xFF8296B1);
 
         super.render(graphics, mouseX, mouseY, delta);
+    }
+
+    private static void card(GuiGraphics graphics, int x1, int y1, int x2, int y2) {
+        graphics.fill(x1, y1, x2, y2, 0xC91B293C);
+        graphics.fill(x1, y1, x2, y1 + 1, 0xFF34445B);
+        graphics.fill(x1, y1, x1 + 2, y2, 0xFF2A4058);
     }
 
     @Override
