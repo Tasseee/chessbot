@@ -213,16 +213,8 @@ public final class ConfigScreen extends Screen {
         card(graphics, left + 14, top + 316, left + PANEL_WIDTH - 14, top + 391);
         card(graphics, left + 14, top + 398, left + PANEL_WIDTH - 14, top + 530);
 
-        graphics.drawString(this.font, "01  PERFORMANCE & VIEW", left + 25, top + 68, 0xFF71C9FF);
-        graphics.drawString(this.font, "02  HITBOX VISUALS", left + 25, top + 166, 0xFF71C9FF);
-        graphics.drawString(this.font, "03  HITBOX COLOR", left + 25, top + 233, 0xFF71C9FF);
-        graphics.drawString(this.font, "04  COBWEB APPEARANCE", left + 25, top + 316, 0xFF71C9FF);
         graphics.drawString(this.font, "05  TARGETING & MODULES", left + 25, top + 398, 0xFF53E5F5);
 
-        graphics.drawString(this.font, "SCAN RANGE", left + 25, top + 85, 0xFFCAD6E5);
-        graphics.drawString(this.font, "EXTENDED FOV", left + 25, top + 126, 0xFFCAD6E5);
-        graphics.drawString(this.font, "FILL AMOUNT", left + 25, top + 183, 0xFFCAD6E5);
-        graphics.drawString(this.font, "OPACITY", left + 25, top + 208, 0xFFCAD6E5);
         graphics.drawString(this.font, "HEX COLOR  ·  #RRGGBB", left + 25, top + 290, 0xFFCAD6E5);
         graphics.drawString(this.font, "HEX COLOR  ·  #RRGGBB", left + 25, top + 373, 0xFFCAD6E5);
 
