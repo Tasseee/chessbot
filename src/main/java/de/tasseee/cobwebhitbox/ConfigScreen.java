@@ -95,8 +95,14 @@ public final class ConfigScreen extends Screen {
 
     private void updateWidgetPositions() {
         int viewTop = viewportTop();
+        int viewBottom = viewportBottom();
         for (ScrollItem item : scrollItems) {
-            item.widget().setY(viewTop + item.contentY() - scrollOffset);
+            AbstractWidget widget = item.widget();
+            int y = viewTop + item.contentY() - scrollOffset;
+            widget.setY(y);
+            boolean fullyVisible = y >= viewTop && y + widget.getHeight() <= viewBottom;
+            widget.visible = fullyVisible;
+            widget.active = fullyVisible;
         }
     }
 
@@ -398,12 +404,6 @@ public final class ConfigScreen extends Screen {
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
-    }
-
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (mouseY < viewportTop() || mouseY > viewportBottom()) return false;
-        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
