@@ -215,6 +215,8 @@ public final class CobwebHitboxRenderer {
         float hitboxAlpha = config.alpha / 100.0f;
         double fillPart = config.markPercent / 100.0;
         float partialTick = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        float glowPhase = (float) Math.sin((client.level.getGameTime() + partialTick) * 0.08 * config.glowSpeed / 45.0);
+        float glowPulse = config.animatedGlow ? 0.65f + 0.35f * glowPhase : 1.0f;
 
         boolean hasGeometry = false;
         for (OverlayBox overlay : boxes) {
